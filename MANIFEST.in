@@ -1,0 +1,6 @@
+include RELEASE.md LICENSE CITATION.cff CONTRIBUTING.md SECURITY.md PYPI.md README.md CHANGELOG.md NOTICE LICENSE.pfsspy
+recursive-include docs *.md *.svg *.png
+recursive-include examples *.py
+recursive-include tools *.py
+recursive-include tests *.py pfsspy_1_2_0.npz
+global-exclude *.py[cod] .DS_Store

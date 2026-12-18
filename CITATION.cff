@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "Please cite the version of PFSS-Torch that you used in your research."
+type: software
+title: PFSS-Torch
+version: "1.0.0"
+authors:
+  - family-names: Mayank
+    given-names: Prateek
+    affiliation: "High Altitude Observatory, National Center for Atmospheric Research, Boulder, CO, USA"
+repository-code: "https://github.com/PrateekMayank/PFSS-Torch"
+url: "https://www.prateekmayank.com/projects-pfss-torch.html"
+license: GPL-3.0-only
+abstract: >-
+  PFSS-Torch extrapolates a potential coronal magnetic field from a radial
+  photospheric magnetogram. It differentiates scalar observables with respect
+  to the magnetogram and source-surface radius, and provides field-line
+  tracing, magnetic topology diagnostics and bounded radius fitting.
+keywords:
+  - heliophysics
+  - solar corona
+  - potential field source surface
+  - automatic differentiation
+  - PyTorch

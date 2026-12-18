@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pfss-torch"
+dynamic = ["version"]
+description = "Differentiable staggered-grid potential field source surface extrapolation in PyTorch"
+readme = "PYPI.md"
+authors = [{name = "Prateek Mayank"}]
+license = "GPL-3.0-only"
+classifiers = [
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Astronomy",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "torch>=2.2"]
+license-files = ["LICENSE", "LICENSE.pfsspy", "NOTICE"]
+keywords = ["heliophysics", "PFSS", "solar corona", "PyTorch"]
+
+[project.urls]
+Homepage = "https://www.prateekmayank.com/projects-pfss-torch.html"
+Documentation = "https://www.prateekmayank.com/pfss-torch-docs.html"
+Source = "https://github.com/PrateekMayank/PFSS-Torch"
+Issues = "https://github.com/PrateekMayank/PFSS-Torch/issues"
+Changelog = "https://github.com/PrateekMayank/PFSS-Torch/blob/v1.0.0/CHANGELOG.md"
+
+[project.optional-dependencies]
+plot = ["matplotlib>=3.7"]
+trace = ["numba>=0.59", "contourpy>=1.1"]
+solar = ["numba>=0.59", "contourpy>=1.1", "astropy>=6", "sunpy[map]>=6", "matplotlib>=3.7"]
+all = ["numba>=0.59", "contourpy>=1.1", "astropy>=6", "sunpy[map]>=6", "matplotlib>=3.7"]
+io = ["astropy>=6", "sunpy[map]>=6"]
+corona = ["astropy", "pandas", "scipy", "numba", "matplotlib>=3.7", "pillow"]
+validation = ["scipy>=1.9", "threadpoolctl>=3", "streamtracer>=2", "pfsspy==1.2.0", "sunkit-magex==1.1.0", "matplotlib>=3.7", "numba"]
+dev = ["build>=1.2", "twine>=6.1", "readme-renderer[md]>=44", "PyYAML>=6", "jsonschema>=4", "latex2mathml>=3.78"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["pfss_torch", "pfss_torch.*"]
+namespaces = false
+
+[tool.setuptools.dynamic]
+version = {attr = "pfss_torch._version.__version__"}

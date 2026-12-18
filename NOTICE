@@ -1,0 +1,14 @@
+PFSS-Torch 1.0.0
+
+Original code is copyright (C) Anthony R. Yeates, Durham University 29/8/17,
+and modified by pfsspy contributors from 31/12/2018 onwards.
+
+PFSS-Torch contributors implemented the staggered-grid formulation in
+PyTorch and added differentiable observables, controls, tracing and fitting.
+These changes were prepared in December 2026. The original pfsspy notice
+and license are retained verbatim in LICENSE.pfsspy. The regression fixture
+comes from pfsspy 1.2.0 on synthetic input. See tools/freeze_reference.py.
+
+All example artwork is generated from synthetic fields or is original project
+artwork. No GONG maps or third-party project logos are distributed. PyTorch,
+SunPy and pfsspy are separate projects. No endorsement is implied.

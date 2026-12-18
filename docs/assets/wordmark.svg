@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="510" height="144" viewBox="0 0 510 144">
+<rect fill="#10283f" width="510" height="144" rx="14"/>
+<title>PFSS-Torch</title>
+<g transform="translate(20 14) scale(1.16)" fill="none" stroke-linecap="round">
+<path fill="#55c9ba" d="M54 4C54 26 19 41 19 61C19 80 35 90 49 90C73 90 88 69 79 42C96 63 83 97 50 97C25 97 9 81 9 61C9 34 39 26 54 4Z"/>
+<path stroke="#98dfd3" stroke-width="4.4" d="M45 51 C46 32 64 19 70 37 C76 55 60 70 52 70 M48 52 C57 34 64 48 59 57 Q57 62 52 64"/>
+<circle cx="44" cy="63" r="15.5" fill="#ffb361"/>
+<circle cx="66" cy="15" r="5.4" fill="#ffbf79"/>
+</g>
+<text x="155" y="92" font-family="Helvetica" font-weight="bold" font-size="53" fill="#ffffff">PFSS-Torch</text>
+</svg>
