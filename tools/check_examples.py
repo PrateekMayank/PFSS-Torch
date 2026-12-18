@@ -18,6 +18,7 @@ OBS = "mrnqs250826t1321c2301_000.fits.gz"
 # An optional block must either run with solar or fail at the intended import
 # in a minimal install. Never discard arbitrary exceptions from an example.
 OPTIONAL = {
+    ("PYPI.md", 2): "plot",
     ("README.md", 2): "trace", ("README.md", 4): "io",
     ("magnetograms.md", 2): "io", ("magnetograms.md", 3): "sunpy",
     ("products.md", 3): "plot", ("design.md", 2): "plot",
