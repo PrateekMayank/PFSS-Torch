@@ -1,0 +1,35 @@
+name: Verify and attach 1.0.0 to the draft
+on:
+  push:
+    branches: [release-assets/1.0.0]
+permissions:
+  contents: write
+jobs:
+  attach:
+    if: github.repository == 'PrateekMayank/PFSS-Torch' && github.actor == 'PrateekMayank'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify files and attach to the existing draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > SHA256SUMS <<'HASHES'
+          b4a4ef244cc29b008c1cca5a913342970cebafa51e131aa578984079317229ac  dist/pfss_torch-1.0.0-py3-none-any.whl
+          2e7f54a1b0b24a060a080b3da3637ba5f57c05697723e78514da519b8e9e466a  dist/pfss_torch-1.0.0.tar.gz
+          HASHES
+          sha256sum --check SHA256SUMS
+          repo="repos/$GITHUB_REPOSITORY/releases"
+          draft=$(gh api "$repo" --jq '.[] | select(.draft and .name == "PFSS-Torch 1.0.0" and .tag_name == "v1.0.0") | .id')
+          [[ "$draft" =~ ^[0-9]+$ ]]
+          for file in dist/pfss_torch-1.0.0-py3-none-any.whl dist/pfss_torch-1.0.0.tar.gz; do
+            gh api --method POST "https://uploads.github.com/$repo/$draft/assets?name=$(basename "$file")" -H 'Content-Type: application/octet-stream' --input "$file" --jq '[.name,.digest,.state]'
+          done
+          gh api "$repo/$draft/assets" --jq '.[] | [.digest,.name] | @tsv' > assets.tsv
+          for file in dist/*; do
+            grep -Fx "$(printf 'sha256:%s\t%s' "$(sha256sum "$file" | cut -d' ' -f1)" "$(basename "$file")")" assets.tsv
+          done
