@@ -323,4 +323,4 @@ Keep Python ≥3.10, NumPy ≥1.24 and PyTorch ≥2.2 as candidate floors pendin
 | VII · Validation | Run all documentation examples in minimal and solar environments. Reproduce the 60-map manuscript results from the separate archive. Report tested hardware and tolerances |
 | VIII · Release | Verify distribution names and provenance, review licensing and data permissions, publish versioned documents and archived software after authorization |
 
-**Scope boundary.** Phase I leaves the current numerical kernel, manuscript, Overleaf project, package version, existing wheel and repository layout unchanged. Full observational inversion, differentiable tracing, remote archive search and downstream solar-wind coupling remain separate projects.
+**Scope boundary.** Phase I leaves the current numerical kernel, manuscript, Overleaf project, package version, existing wheel and repository layout unchanged. Full observational inversion, differentiable tracing, remote archive search and downstream solar wind coupling remain separate projects.
