@@ -8,7 +8,13 @@ Extrapolate the Sun’s coronal magnetic field from a full-Sun radial magnetogra
 
 [Field maps](docs/products.md) · [Field lines](docs/topology.md) · [Sensitivity and fitting](docs/sensitivity.md) · [Numerical validation](docs/validation.md) · [Cite the software](CITATION.cff)
 
-![A tilted synthetic field with open and closed paths, a source-surface map and its open-flux sensitivity](docs/assets/overview.png)
+## Interactive PFSS-Torch Explorer
+
+[**Open the Explorer in your browser**](https://www.prateekmayank.com/pfss-torch-explorer.html) — no installation required.
+
+Rotate the 3D corona and change the source-surface radius to see how coronal-hole boundaries shift across three GONG magnetograms. In **Expansion**, press **Play** to follow open magnetic regions from the photosphere to the source surface.
+
+[![PFSS-Torch Explorer showing open and closed magnetic field lines above the CR 2301 GONG magnetogram, with coronal-hole boundaries outlined in yellow](docs/assets/pfss-torch-explorer.png)](https://www.prateekmayank.com/pfss-torch-explorer.html)
 
 ## Install
 
@@ -36,6 +42,8 @@ print(point.vectors, "G")
 With plotting installed, use `fig, axes = solution.plot()` for an overview. Run `python examples/field_products.py --plots maps` to save two PDFs. See [Field products](docs/products.md) for maps, shells, point sampling, the full grid and source-surface FITS export.
 
 The example is a tilted dipole with a 1 G polar field. Its unsigned open flux is approximately 1.77547 × 10²² Mx.
+
+![A tilted synthetic field with open and closed paths, a source-surface map and its open-flux sensitivity](docs/assets/overview.png)
 
 ## Trace the corona
 
