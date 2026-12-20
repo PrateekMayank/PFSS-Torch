@@ -10,10 +10,12 @@ except ImportError as exc:
     raise ImportError("Tracing requires Numba. Install 'pfss-torch[trace]'.") from exc
 
 
-def cartesian(vectors):
+def cartesian(vectors, linear=False):
     """Convert local node vectors to a frame whose x axis is the map edge."""
     _, ny, nx, _ = vectors.shape
     s = np.linspace(-1., 1., ny)[:, None]
+    if linear:
+        s = np.sin(s*np.pi/2)
     t = np.sqrt(1 - s*s)
     p = np.arange(nx)[None, :] * (2 * np.pi / (nx-1))
     c, u = np.cos(p), np.sin(p)
@@ -27,11 +29,14 @@ def cartesian(vectors):
 
 
 @njit(cache=True)
-def direction(field, x, y, z, scale):
+def direction(field, x, y, z, scale, linear=False):
     nr, ns, np_ = field.shape[0]-1, field.shape[1]-1, field.shape[2]-1
     r = math.sqrt(x*x + y*y + z*z)
     rho = min(float(nr), max(0., scale*math.log(r)))
-    s = (1 + z/r) * (ns * .5)
+    u = min(1., max(-1., z/r))
+    if linear:
+        u = math.asin(u)*(2/math.pi)
+    s = (1 + u) * (ns * .5)
     phi = (math.atan2(y, x) * (np_ / (2*math.pi))) % np_
     k, j, i = min(int(rho), nr-1), min(int(s), ns-1), min(int(phi), np_-1)
     vx, vy, vz = 0., 0., 0.
@@ -50,17 +55,17 @@ def direction(field, x, y, z, scale):
 
 
 @njit(cache=True, nogil=True)
-def follow(field, seed, h, rss, scale, limit, path):
+def follow(field, seed, h, rss, scale, limit, path, linear=False):
     """Return boundary code and last index. Empty path enables endpoint-only use."""
     x, y, z = seed
     save = len(path) > 0
     if save:
         path[0] = seed
     for step in range(1, limit+1):
-        a, b, c, ok1 = direction(field, x, y, z, scale)
-        d, e, f, ok2 = direction(field, x+h*a/2, y+h*b/2, z+h*c/2, scale)
-        g, i, j, ok3 = direction(field, x+h*d/2, y+h*e/2, z+h*f/2, scale)
-        k, m, n, ok4 = direction(field, x+h*g, y+h*i, z+h*j, scale)
+        a, b, c, ok1 = direction(field, x, y, z, scale, linear)
+        d, e, f, ok2 = direction(field, x+h*a/2, y+h*b/2, z+h*c/2, scale, linear)
+        g, i, j, ok3 = direction(field, x+h*d/2, y+h*e/2, z+h*f/2, scale, linear)
+        k, m, n, ok4 = direction(field, x+h*g, y+h*i, z+h*j, scale, linear)
         if not (ok1 and ok2 and ok3 and ok4):
             return -1, step-1
         dx = (a + 2*d + 2*g + k)*(h/6)
@@ -89,24 +94,24 @@ def follow(field, seed, h, rss, scale, limit, path):
 
 
 @njit(cache=True, nogil=True)
-def classify(field, seeds, rss, h, scale, limit):
+def classify(field, seeds, rss, h, scale, limit, linear=False):
     codes = np.empty(len(seeds), dtype=np.int8)
     empty = np.empty((0, 3))
     for q in range(len(seeds)):
         x, y, z = seeds[q]
-        a, b, c, ok = direction(field, x, y, z, scale)
+        a, b, c, ok = direction(field, x, y, z, scale, linear)
         br = x*a + y*b + z*c
         if not ok or abs(br) < 1e-14:
             codes[q] = -1 if not ok else -3
         else:
             codes[q] = follow(field, seeds[q], h if br > 0 else -h, rss,
-                              scale, limit, empty)[0]
+                              scale, limit, empty, linear)[0]
     return codes
 
 
-def mask(field, seeds, rss, h, scale, limit):
+def mask(field, seeds, rss, h, scale, limit, linear=False):
     """Distribute short strips across a bounded CPU pool without grid copies."""
-    args = (rss, h, scale, limit)
+    args = (rss, h, scale, limit, linear)
     if len(seeds) < 2048:
         return classify(field, seeds, *args)
     classify(field, seeds[:1], *args)

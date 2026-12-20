@@ -11,33 +11,48 @@ import numpy as np
 import torch
 from torch import Tensor, nn
 
+from ..grid import LatitudeGrid, area_mean, latitude_coordinate
+
 
 @lru_cache(maxsize=3)
-def _geometry(ns, np_, dtype, device):
-    """Real orthonormal bases. Keep the monopole slot finite but inactive."""
+def _geometry(ns, np_, dtype, device, latitude_grid="equal_area"):
+    """Area-orthogonal bases. Keep the monopole slot finite but inactive."""
     ds, dp = 2 / ns, 2 * np.pi / np_
-    edge = np.linspace(-1, 1, ns + 1)
-    mid = np.linspace(-1 + ds / 2, 1 - ds / 2, ns)
+    grid = LatitudeGrid(ns, np_, latitude_grid)
+    edge, mid = grid.edges, grid.centers
+    omega = grid.solid_angle
     width = np.diff(np.arcsin(edge))
     dual = np.diff(np.arcsin(mid))
     az = np.sqrt(1 - mid**2) * dp
     cap = np.sqrt(1 - edge[1:-1]**2) * dp
     fp = np.pad(cap / dual, 1)
     fs = width / az
-    v, u = fp / ds / dp, fs / ds / dp
-    off = np.diag(-v[1:-1], 1)
+    if latitude_grid == "equal_area":
+        v, u = fp / ds / dp, fs / ds / dp
+        diagonal, coupling = v[:-1] + v[1:], v[1:-1]
+    else:
+        # K q = lambda W q. Diagonalize W^(-1/2) K W^(-1/2).
+        w = omega[:, 0]
+        diagonal, u = (fp[:-1] + fp[1:])/w, fs/w
+        coupling = fp[1:-1]/np.sqrt(w[:-1]*w[1:])
+    off = np.diag(-coupling, 1)
     a = off + off.T
     modes = 4 * np.sin(np.pi * np.fft.rfftfreq(np_))**2
     eig = np.empty((len(modes), ns))
     q = np.empty((len(modes), ns, ns))
     for m, mu in enumerate(modes):
-        np.fill_diagonal(a, v[:-1] + v[1:] + u * mu)
+        np.fill_diagonal(a, diagonal + u * mu)
         eig[m], q[m] = np.linalg.eigh(a)
+    if latitude_grid == "linear":
+        q /= np.sqrt(omega)  # physical basis, Q.T @ W @ Q = I
     eig[0, 0] = 1
     q[0, :, 0] = 0
-    arrays = dict(q=q, lam=eig, fs=fs[:, None], fp=fp[1:-1, None],
+    arrays = dict(q=q, lam=eig, cell_area=omega, s_edges=edge, s_centers=mid, fs=fs[:, None], fp=fp[1:-1, None],
                   width=width[:, None], dual=dual[:, None],
                   cap=cap[:, None], az=az[:, None])
+    if latitude_grid == "linear":
+        # Form adjacent-row differences in float64 before rounding the basis.
+        arrays["dq"] = np.diff(q, axis=1)
     return {name: torch.as_tensor(x, dtype=dtype, device=device) for name, x in arrays.items()}
 
 
@@ -93,7 +108,7 @@ class PFSS(nn.Module):
     """M has shape (nlat,nlon) or (batch,nlat,nlon). rss is in solar radii."""
 
     def __init__(self, nlon=360, nlat=180, nr=100, *, device="cpu",
-                 dtype=torch.float64, chunk_size=16):
+                 dtype=torch.float64, chunk_size=16, latitude_grid="equal_area"):
         super().__init__()
         if nlon < 4 or nlon % 2 or min(nlat, nr) < 2 or chunk_size < 1:
             raise ValueError("Need even nlon >= 4, nlat and nr >= 2, chunk_size >= 1")
@@ -101,12 +116,28 @@ class PFSS(nn.Module):
             raise ValueError("Use float64 or float32")
         self.nlon, self.nlat, self.nr = nlon, nlat, nr
         self.chunk_size = chunk_size
-        self.omega = 4 * math.pi / (nlat * nlon)
+        self.latitude_grid = latitude_grid
+        self.lon0 = 0.
         device = torch.device(device)
         if device.type == "cuda" and device.index is None:
             device = torch.device("cuda", torch.cuda.current_device())
-        for name, value in _geometry(nlat, nlon, dtype, device).items():
+        for name, value in _geometry(nlat, nlon, dtype, device, latitude_grid).items():
             self.register_buffer(name, value, persistent=False)
+
+    @property
+    def omega(self):
+        if self.latitude_grid == "linear":
+            return self.cell_area
+        return 4 * math.pi / (self.nlat * self.nlon)
+
+    @classmethod
+    def from_fits(cls, path, *, realization=None, hdu=None, nr=100, **kwargs):
+        """Return (solver, Br in G). ADAPT realizations are zero based."""
+        from ..io import read
+        mag = read(path, realization=realization, hdu=hdu)
+        model = cls(mag.shape[-1], mag.shape[-2], nr, latitude_grid=mag.latitude_grid, **kwargs)
+        model.lon0 = mag.lon0
+        return model, model._tensor(mag.br)
 
     def _tensor(self, x):
         return torch.as_tensor(x, device=self.q.device, dtype=self.q.dtype)
@@ -125,7 +156,12 @@ class PFSS(nn.Module):
         if not torch.isfinite(x).all():
             raise ValueError("Nonfinite magnetogram")
         # [mode, batch * real/imag, latitude] for real batched matrix products.
-        spectrum = torch.fft.rfft(x - x.mean((-2, -1), keepdim=True))
+        if self.latitude_grid == "linear":
+            # Project Q.T W Br, then synthesize with Q, including for the curl.
+            x = (x - area_mean(x, self.cell_area, keepdim=True))*self.cell_area
+        else:
+            x = x - x.mean((-2, -1), keepdim=True)
+        spectrum = torch.fft.rfft(x)
         packed = torch.view_as_real(spectrum).permute(2, 0, 3, 1).flatten(1, 2)
         coeff = torch.bmm(packed, self.q).unflatten(1, (len(x), 2))
         h = r.log() / self.nr
@@ -141,7 +177,7 @@ class PFSS(nn.Module):
         denom = 1 + ratio * (-(a + b) * end).exp()
         return single, r, h, (coeff, a, b, ratio, denom)
 
-    def _synthesize(self, state, indices, radial=False):
+    def _spectrum(self, state, indices, radial=False, *, differences=False):
         coeff, a, b, ratio, denom = state
         end = self.nr - 1
         k = indices.clamp_max(end)[:, None, None, None]
@@ -150,9 +186,17 @@ class PFSS(nn.Module):
             transfer = transfer / self.lam
         # [mode,batch,shell,complex part,eigenmode] -> latitude -> longitude.
         packed = coeff[:, :, None] * transfer.permute(2, 1, 0, 3).unsqueeze(-2)
-        modes = torch.bmm(packed.flatten(1, 3), self.q.transpose(1, 2))
-        modes = modes.unflatten(1, packed.shape[1:4]).permute(1, 2, 4, 0, 3)
-        return torch.fft.irfft(torch.view_as_complex(modes.contiguous()), n=self.nlon)
+        return self._angular_modes(packed, differences)
+
+    def _angular_modes(self, packed, differences):
+        def apply(basis):
+            modes = torch.bmm(packed.flatten(1, 3), basis.transpose(1, 2))
+            modes = modes.unflatten(1, packed.shape[1:4]).permute(1, 2, 4, 0, 3)
+            return torch.view_as_complex(modes.contiguous())
+        return (apply(self.q), apply(self.dq)) if differences else apply(self.q)
+
+    def _synthesize(self, state, indices, radial=False):
+        return torch.fft.irfft(self._spectrum(state, indices, radial), n=self.nlon)
 
     def _inner(self, rin):
         inner = self._tensor(rin)
@@ -176,13 +220,25 @@ class PFSS(nn.Module):
         # A scalar radius is shared by all maps in a batch.
         if br.ndim == 2:
             r = r.reshape(())
+        if self.latitude_grid == "linear":
+            return (br.abs()*self.cell_area).sum((-2, -1))*r.square()
         return br.abs().sum((-2, -1)) * self.omega * r.square()
 
     def _flux(self, state, start, stop):
         k = torch.arange(start, stop, device=self.q.device, dtype=self.q.dtype)
-        psi = self._synthesize(state, k)
-        ls = (psi.roll(1, -1) - psi) * self.fs
-        lp = psi.diff(dim=-2) * self.fp
+        if self.latitude_grid == "linear":
+            # The first polar row has very short azimuthal edges. Difference
+            # before the inverse FFT so m=0 cancels exactly, even in float32.
+            psi, dpsi = self._spectrum(state, k, differences=True)
+            m = torch.arange(psi.shape[-1], dtype=k.dtype, device=k.device)
+            phase = m*(math.pi/self.nlon)
+            diff = torch.complex(-2*phase.sin().square(), -(2*phase).sin())
+            ls = torch.fft.irfft(psi*diff, n=self.nlon)*self.fs
+            lp = torch.fft.irfft(dpsi, n=self.nlon)*self.fp
+        else:
+            psi = self._synthesize(state, k)
+            ls = (psi.roll(1, -1) - psi) * self.fs
+            lp = psi.diff(dim=-2) * self.fp
         fr = _periodic(ls).diff(dim=-1) - torch.nn.functional.pad(lp, (0, 0, 1, 1)).diff(dim=-2)
         return fr, lp.diff(dim=1), -ls.diff(dim=1)
 
@@ -224,8 +280,14 @@ class PFSS(nn.Module):
         k = torch.arange(i, j, device=h.device)[None, :, None, None]
         r2 = (2 * dh * k).exp()
         area = r2 * (2 * dh).sinh()
-        ar = _adjacent(_polar_pad(fr, 1))
-        br = (ar + ar.roll(1, -1)) / (4 * self.omega * r2)
+        # Native pixel centers straddle a node symmetrically in latitude.
+        # Convert each face flux to a field before averaging unequal areas.
+        if self.latitude_grid == "linear":
+            ar = _adjacent(_polar_pad(fr / self.cell_area, 1))
+            br = (ar + ar.roll(1, -1)) / (4*r2)
+        else:
+            ar = _adjacent(_polar_pad(fr, 1))
+            br = (ar + ar.roll(1, -1)) / (4 * self.omega * r2)
         st = fs[:, :-1] + fs[:, 1:]
         bt = _polar_s(-(st + st.roll(1, -1)) / (2 * area * self.cap))
         pt = _adjacent(_polar_pad(fp[:, :-1] + fp[:, 1:], -1))
@@ -327,7 +389,7 @@ class PFSS(nn.Module):
     def sample(self, magnetogram, points, rss=2.5, *, rin=None):
         """One map, N rows of (radius, sin latitude, longitude in radians).
 
-        Interpolate Cartesian vectors in log r, s, phi. Return [N,3] in the
+        Interpolate Cartesian vectors in log r, the native latitude coordinate and phi. Return [N,3] in the
         local spherical basis. The grid's leading longitude edge is zero.
         """
         xyz = self._tensor(points)
@@ -344,7 +406,7 @@ class PFSS(nn.Module):
         if outer.ndim or not torch.all((r >= 1) & (r <= outer)):
             raise ValueError("Use scalar rss and radii in [1, rss]")
         k = r.log() / outer.log() * self.nr
-        j = (s + 1) * (self.nlat/2)
+        j = (latitude_coordinate(s, self.latitude_grid) + 1) * (self.nlat/2)
         i = p.remainder(2*math.pi) * (self.nlon / (2*math.pi))
         k0 = k.floor().long().clamp_max(self.nr-1)
         j0 = j.floor().long().clamp_max(self.nlat-1)
@@ -367,6 +429,6 @@ class PFSS(nn.Module):
                 low = field[row, lat, lon]
                 high = field[row+1, lat, lon]
                 v = low + (k-k0)[:, None] * (high-low)
-                frame = basis(lat.to(s.dtype)*(2/self.nlat)-1, lon.to(p.dtype)*(2*math.pi/self.nlon))
+                frame = basis(self.s_edges[lat], lon.to(p.dtype)*(2*math.pi/self.nlon))
                 cart = cart + (v.unsqueeze(1) @ frame).squeeze(1) * (wj*wi)[:, None]
         return (basis(s, p) @ cart.unsqueeze(-1)).squeeze(-1)

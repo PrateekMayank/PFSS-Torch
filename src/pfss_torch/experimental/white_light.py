@@ -5,6 +5,7 @@ There are no fitted plasma or photometric parameters in this module.
 """
 import math
 import torch
+from ..grid import area_mean, latitude_coordinate, validate_grid
 from torch import nn
 import torch.nn.functional as F
 from ..core import PFSS
@@ -25,13 +26,14 @@ def longitude(phi,n):
     return (torch.remainder(phi/(2*math.pi),1.)*n+.5)*2/(n+1)-1
 
 
-def sample(maps,r,s,phi,ri,ro):
-    """Trilinear sampling on log-r, sin latitude, periodic longitude centers."""
+def sample(maps,r,s,phi,ri,ro,latitude_grid="equal_area"):
+    """Trilinear sampling on log-r, native latitude, periodic longitude centers."""
     ri=torch.as_tensor(ri,dtype=r.dtype,device=r.device)
     ro=torch.as_tensor(ro,dtype=r.dtype,device=r.device)
     c,sheet=maps
     nz,ny,nx=c.shape
     x=longitude(phi,nx)
+    s=latitude_coordinate(s,latitude_grid)
     y=s*ny/(ny-1)
     z=((r/ri).log()/(ro/ri).log()*2-1)*nz/(nz-1)
     coords=torch.stack((x,y,z),-1)
@@ -59,21 +61,27 @@ class SoftTopology(nn.Module):
     the two inner-hit weights to estimate closed occupancy. A spherical Gaussian
     average of smooth polarity estimates proximity to the inversion line.
     """
-    def __init__(self,nlon=120,nlat=60,nr=24,*,dtype=torch.float64,device='cpu'):
+    def __init__(self,nlon=120,nlat=60,nr=24,*,latitude_grid='equal_area',dtype=torch.float64,device='cpu'):
         super().__init__()
         if nlon%2 or nlat%2 or nr%2 or min(nr,nlat)<6:raise ValueError('even dimensions >= 6 required')
-        self.solver=PFSS(nlon,nlat,nr,dtype=dtype,device=device)
+        self.latitude_grid=validate_grid(latitude_grid)
+        self.solver=PFSS(nlon,nlat,nr,latitude_grid=latitude_grid,dtype=dtype,device=device)
         def centers(n):return (torch.arange(n,dtype=dtype,device=device)+.5)/n
         def reg(name,t):self.register_buffer(name,t,persistent=False)
         # Gaussian averaging on the source sphere. Circular convolution in longitude.
-        s=2*centers(nlat)-1
+        s=self.solver.s_centers if latitude_grid=="linear" else 2*centers(nlat)-1
         ct=(1-s*s).sqrt()
         phi=torch.arange(nlon,dtype=dtype,device=device)*(2*math.pi/nlon)
         dot=s[:,None,None]*s[None,:,None]+ct[:,None,None]*ct[None,:,None]*phi.cos()
         kernel=(-.5*(dot.clamp(-1,1).acos()/math.radians(12))**2).exp()
+        if latitude_grid=="linear":
+            kernel=kernel*self.solver.cell_area[None]
         kernel=kernel/kernel.sum((1,2),keepdim=True)
         reg('kernel',torch.fft.rfft(kernel).permute(2,0,1).contiguous())
-        reg('sinlat',(2*centers(nlat//2)-1)[None,:,None])
+        half=2*centers(nlat//2)-1
+        if latitude_grid=="linear":
+            half=self.solver.s_edges[1::2]
+        reg("sinlat",half[None,:,None])
         reg('phi',(centers(nlon//2)*2*math.pi)[None,None,:])
         reg('t',centers(nr//2)[:,None,None])
         reg('signs',s.new_tensor([-1.,1.])[:,None,None,None])
@@ -81,7 +89,8 @@ class SoftTopology(nn.Module):
     def sheet(self,br):
         # For a locally straight polarity reversal the smoothed sign is
         # erf(distance/(sqrt(2)*sigma)). Its Gaussian profile is exp(-erfinv^2).
-        eps=.035*(br.square().mean()+1.e-24).sqrt()
+        area=self.solver.cell_area if self.latitude_grid=="linear" else None
+        eps=.035*(area_mean(br.square(),area)+1.e-24).sqrt()
         sign=br/(br.square()+eps.square()).sqrt()
         spectrum=torch.fft.rfft(sign).T.contiguous()
         mean=torch.fft.irfft(torch.bmm(self.kernel,spectrum[...,None]).squeeze(-1).T,n=br.shape[-1])
@@ -102,7 +111,7 @@ class SoftTopology(nn.Module):
         norm=(x*x+y*y+z*z).sqrt()
         dest=self.t+norm.log()/logratio
         coord=torch.stack((longitude(self.phi+torch.atan2(y,x),nx),
-                           z/norm*ny/(ny-1),(2*dest-1)*nr/(nr+1)),-1)
+                           latitude_coordinate(z/norm,self.latitude_grid)*ny/(ny-1),(2*dest-1)*nr/(nr+1)),-1)
         reach=(1-self.t).expand_as(x)
         lo=torch.ones_like(x[:,:1])
         hi=torch.zeros_like(lo)
@@ -122,8 +131,9 @@ class Sightlines(nn.Module):
     """Fixed observer and pixel locations; both integration limits remain live."""
     allow_exterior = False
 
-    def __init__(self,foot,look,polarized=False,n=32,no=12):
+    def __init__(self,foot,look,polarized=False,n=32,no=12,*,latitude_grid="equal_area"):
         super().__init__()
+        self.latitude_grid=validate_grid(latitude_grid)
         self.polarized=polarized
         self.n,self.no=n,no
         b=foot.norm(dim=1)
@@ -132,7 +142,7 @@ class Sightlines(nn.Module):
             self.register_buffer(k,a,persistent=False)
 
     def density_factor(self,maps,r,sine,phi,rin,rss):
-        c,s=sample(maps,r,sine,phi,rin,rss)
+        c,s=sample(maps,r,sine,phi,rin,rss,self.latitude_grid)
         return multiplier(c,s,r,rss)
 
     def forward(self,maps,rin,rss):

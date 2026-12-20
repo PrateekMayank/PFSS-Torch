@@ -8,6 +8,8 @@ PFSS-Torch reconstructs the Sun’s coronal magnetic field from a radial magneto
 
 ---
 
+For Carrington ADAPT maps on their native latitude grid, follow the [GitHub installation and example](https://www.prateekmayank.com/pfss-torch-docs.html#adapt).
+
 ## Install
 
 Use Python 3.10 or newer. The solar extra includes FITS and SunPy support, plotting and field-line tracing.

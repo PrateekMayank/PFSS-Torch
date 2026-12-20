@@ -1,4 +1,4 @@
-"""Differentiable boundary controls on a full-Sun cylindrical equal-area grid."""
+"""Differentiable boundary controls on a full-Sun grid."""
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -7,14 +7,17 @@ import torch
 from torch import nn
 
 from ..core import Field
+from ..grid import LatitudeGrid, area_mean
 
 
-def balance(x):
-    """Remove the equal-area mean independently for each map."""
-    return x - x.mean(dim=(-2, -1), keepdim=True)
+def balance(x, *, latitude_grid="equal_area"):
+    """Remove the area-weighted mean independently for each map."""
+    grid = LatitudeGrid(*x.shape[-2:], latitude_grid)
+    area = x.new_tensor(grid.solid_angle) if latitude_grid == "linear" else None
+    return x - area_mean(x, area, keepdim=True)
 
 
-def _basis(s, phi, lmax, *, only=None):
+def _basis(s, phi, lmax, *, only=None, area=None):
     """Associated Legendre recurrence, no Condon–Shortley phase.
 
     Normalize intermediate polynomials in latitude to avoid large factorials.
@@ -29,8 +32,9 @@ def _basis(s, phi, lmax, *, only=None):
                 for phase, trig in [('C', torch.cos), ('S', torch.sin)][:1 + int(m > 0)]:
                     if only is not None and (l, m, phase) != only:
                         continue
-                    y = balance(current * trig(m * phi))
-                    modes[(l, m, phase)] = y / y.square().mean().sqrt()
+                    y = current * trig(m * phi)
+                    y = y - area_mean(y, area, keepdim=True)
+                    modes[(l, m, phase)] = y / area_mean(y.square(), area).sqrt()
             nxt = ((2*l + 1)*s*current - (l + m)*last)/(l + 1 - m)
             scale = nxt.abs().max().clamp_min(1.e-100)
             last, current = current/scale, nxt/scale
@@ -46,7 +50,7 @@ class MagnetogramControls(nn.Module):
     longitude of the *leading edge* of column zero. Positive B is outward.
     """
     def __init__(self, nlon=360, nlat=180, *, lmax=3, cap_start=55., cap_full=70.,
-                 lon0=0., dtype=torch.float64, device='cpu'):
+                 lon0=0., latitude_grid='equal_area', dtype=torch.float64, device='cpu'):
         super().__init__()
         if nlon < 4 or nlon % 2 or nlat < 2:
             raise ValueError("Use even nlon >= 4 and nlat >= 2")
@@ -60,12 +64,20 @@ class MagnetogramControls(nn.Module):
         self.cap_start, self.cap_full, self.lon0 = cap_start, cap_full, lon0
         self.omega = 4*math.pi/(nlon*nlat)
         s = (2*(torch.arange(nlat, dtype=torch.float64)+.5)/nlat-1)[:,None]
+        self.latitude_grid = latitude_grid
+        geometry = LatitudeGrid(nlat, nlon, latitude_grid)
+        area = None
+        if latitude_grid == "linear":
+            s = torch.from_numpy(geometry.centers)[:, None]
+            area = torch.from_numpy(geometry.solid_angle)
+        self.register_buffer("cell_area", None if area is None else area.to(device=device,dtype=dtype),
+                             persistent=False)
         phi = ((torch.arange(nlon, dtype=torch.float64)+.5)*360/nlon+lon0).deg2rad()[None,:]
         def ramp(lat):
             t = ((lat-cap_start)/(cap_full-cap_start)).clamp(0.,1.)
             return .5*(1-torch.cos(math.pi*t))
         lat = s.asin().rad2deg()
-        basis = dict(_basis(s,phi,lmax))
+        basis = dict(_basis(s,phi,lmax,area=area))
         self.names = tuple(basis)
         unit = torch.stack([torch.sqrt(1-s*s)*phi.cos(), torch.sqrt(1-s*s)*phi.sin(),
                             s.expand(nlat,nlon)],dim=-1)
@@ -73,6 +85,9 @@ class MagnetogramControls(nn.Module):
         for name, value in [('basis',grid),('north_mask',ramp(lat)),('south_mask',ramp(-lat)),
                             ('xyz',unit)]:
             self.register_buffer(name, value.to(device=device,dtype=dtype),persistent=False)
+
+    def _balance(self, x):
+        return x-area_mean(x, self.cell_area, keepdim=True)
 
     def _as(self, value):
         return torch.as_tensor(value,device=self.xyz.device,dtype=self.xyz.dtype)
@@ -116,21 +131,24 @@ class MagnetogramControls(nn.Module):
             y = y + (c @ self.basis.flatten(1)).unflatten(-1,(self.nlat,self.nlon))
         if pixels is not None:
             y = y + self._map(pixels)
-        return balance(y)
+        return self._balance(y)
 
     def dipole(self, strength, *, tilt_deg=0., longitude_deg=0.):
         """An additive dipole. Strength is the continuous field at its positive pole."""
         t, p = self._factor(tilt_deg).deg2rad(), self._factor(longitude_deg).deg2rad()
         x,y,z = self.xyz.unbind(-1)
-        return balance(self._factor(strength)*(z*t.cos() + (x*p.cos()+y*p.sin())*t.sin()))
+        return self._balance(self._factor(strength)*(z*t.cos() + (x*p.cos()+y*p.sin())*t.sin()))
 
     def dipole_components(self, magnetogram):
-        """Equal-area least-squares dipole (x, y, z) of the sampled map.
+        """Area-weighted least-squares dipole (x, y, z) of the sampled map.
 
         The three Cartesian coordinate columns are orthogonal on this grid.
         Use the actual sampled norms, including the polar cell correction.
         """
-        m = balance(self._map(magnetogram))
+        m = self._balance(self._map(magnetogram))
+        if self.cell_area is not None:
+            w = self.cell_area[..., None]
+            return (m[..., None]*self.xyz*w).sum((-3,-2))/(self.xyz.square()*w).sum((0,1))
         return (m[..., None]*self.xyz).sum((-3,-2))/self.xyz.square().sum((0,1))
 
     def dipole_adjustment(self, magnetogram, *, gain=0., tilt_change_deg=0.,
@@ -173,22 +191,25 @@ class MagnetogramControls(nn.Module):
         def lobe(sign):
             dot = center*(sep/2).cos() + sign*tangent*(sep/2).sin()
             density = ((dot-dot.amax((-1,-2),keepdim=True))/sigma.square()).exp()
+            if self.cell_area is not None:
+                return density/(density*self.cell_area).sum((-1,-2),keepdim=True)
             return density/density.sum((-1,-2),keepdim=True)
-        return balance((lobe(1)-lobe(-1))*self._factor(flux)/self.omega)
+        scale = self.omega if self.cell_area is None else 1.
+        return self._balance((lobe(1)-lobe(-1))*self._factor(flux)/scale)
 
     def patterns(self, magnetogram, *, modes=None, extra=None):
         """Unit input derivatives for one background, in named parameter order."""
         m = self._map(magnetogram)
         if m.ndim!=2:
             raise ValueError("patterns expects one magnetogram")
-        out = dict(amplitude=balance(m),north=balance(m*self.north_mask),
-                   south=balance(m*self.south_mask))
+        out = dict(amplitude=self._balance(m),north=self._balance(m*self.north_mask),
+                   south=self._balance(m*self.south_mask))
         for name in self.names if modes is None else modes:
             out[name] = self.mode(name)
         for name,patch in (extra or {}).items():
             if name in out or name in self.names or self._map(patch).ndim!=2:
                 raise ValueError("Use a unique name and a single map for each extra pattern")
-            out[name]=balance(self._map(patch))
+            out[name]=self._balance(self._map(patch))
         return out
 
     def responses(self, solver, magnetogram, *, radii, rss=2.5, modes=None,
@@ -198,6 +219,8 @@ class MagnetogramControls(nn.Module):
         Only mixture weights remain differentiable. Rebuild when geometry,
         background or patterns change. Use forward() for derivatives in those inputs.
         """
+        if solver.latitude_grid != self.latitude_grid:
+            raise ValueError("Controls and solver must use the same latitude_grid")
         if batch_size < 1:
             raise ValueError("batch_size must be positive")
         if self._as(rss).ndim:
@@ -212,7 +235,7 @@ class MagnetogramControls(nn.Module):
                 vol.append(field.vectors)
             # The first pattern is the original balanced map (unit fractional gain).
             return Responses(tuple(patterns),torch.cat(src),torch.cat(vol),
-                             field.radii[0].clone(),float(rss))
+                             field.radii[0].clone(),float(rss),self.cell_area)
 
 
 @dataclass(frozen=True)
@@ -223,6 +246,7 @@ class Responses:
     vector_basis: torch.Tensor
     radii: torch.Tensor
     rss: float
+    cell_area: torch.Tensor | None = None
 
     def _mix(self, basis, weights):
         if isinstance(weights, Mapping):
@@ -250,4 +274,4 @@ class Responses:
         return Field(grid,self.radii.expand(grid.shape[:-3]))
 
     def unsigned_open_flux(self, weights):
-        return (4*math.pi*self.rss**2)*self.source_surface(weights).abs().mean((-1,-2))
+        return (4*math.pi*self.rss**2)*area_mean(self.source_surface(weights).abs(), self.cell_area)

@@ -45,9 +45,10 @@ def _degrees(unit):
     raise ValueError(f"Unsupported angular unit {unit!r}. Use degrees or radians.")
 
 
-def _geometry(meta, shape, gong):
+def _geometry(meta, shape, gong, linear=False):
     ny, nx = shape
-    for i, (ctype, size) in enumerate(zip(("CRLN-CEA", "CRLT-CEA"), (nx, ny)), 1):
+    axes = ("CRLN-CAR", "CRLT-CAR") if linear else ("CRLN-CEA", "CRLT-CEA")
+    for i, (ctype, size) in enumerate(zip(axes, (nx, ny)), 1):
         if str(meta.get(f"CTYPE{i}", "")).strip().upper() != ctype:
             raise ValueError("Expected Carrington CRLN-CEA, CRLT-CEA. Reproject explicitly.")
         if _number(meta, f"NAXIS{i}", size) != size:
@@ -70,6 +71,19 @@ def _geometry(meta, shape, gong):
         dy = _number(meta, "CDELT2") * _number(meta, "PC2_2", 1)
     xunit = _degrees(meta.get("CUNIT1", "deg"))
     dx *= xunit
+    if linear:
+        dy *= _degrees(meta.get("CUNIT2", "deg"))
+        if ("PV2_1" in meta or not math.isclose(abs(dx)*nx, 360, rel_tol=2e-6)
+                or not math.isclose(abs(dy)*ny, 180, rel_tol=2e-6)
+                or _number(meta, "CRVAL2") != 0
+                or not math.isclose(_number(meta, "CRPIX2"), (ny+1)/2, abs_tol=1e-6)):
+            raise ValueError("Expected full-Sun linear latitude with edges at both poles.")
+        edge = .5 if dx > 0 else nx+.5
+        lon0 = (_number(meta, "CRVAL1")*xunit+(edge-_number(meta, "CRPIX1"))*dx)%360
+        for key in ("LONG0", "CRLNGEDG"):
+            if abs(math.remainder(_number(meta, key, lon0)-lon0, 360)) > 1e-5:
+                raise ValueError(f"{key} disagrees with Carrington longitude.")
+        return lon0, dx < 0, dy < 0, False
     lam = _number(meta, "PV2_1", 1)
     if not 0 < lam <= 1:
         raise ValueError("CEA requires 0 < PV2_1 <= 1.")
@@ -106,8 +120,46 @@ def _time(meta):
         raise ValueError("Invalid DATE-OBS, TIME-OBS or TIMESYS. Supply an ISO timestamp.") from exc
 
 
-def _load(data, metadata, header=None):
+def _adapt(data, meta, header, realization):
+    """Native Carrington ADAPT maps. Do not apply FLUXSCAL a second time."""
+    if (str(meta.get("MAPPARAM", "")).strip().lower() != "mag"
+            or meta.get("LATTYPE") != 0 or meta.get("LNGTYPE") != 0
+            or str(meta.get("CTYPE1", "")).upper() not in ("LONG", "CRLN-CAR")
+            or str(meta.get("CTYPE2", "")).upper() not in ("LAT", "CRLT-CAR")):
+        raise ValueError("Expected a Carrington ADAPT magnetic map on linear latitude.")
+    if data.ndim not in (2, 3):
+        raise ValueError("ADAPT requires a 2D map or a 3D ensemble.")
+    if data.ndim == 3:
+        if meta.get("NREAL", len(data)) != len(data):
+            raise ValueError("NREAL disagrees with ADAPT cube.")
+        if (isinstance(realization, bool) or not isinstance(realization, Integral)
+                or not 0 <= realization < len(data)):
+            raise ValueError(f"Set realization to a zero-based index in [0, {len(data)-1}].")
+        data = data[int(realization)]
+    elif realization is not None:
+        raise ValueError("realization requires an ADAPT cube.")
+    if "MISSING" in meta and np.any(data == meta["MISSING"]):
+        raise ValueError("ADAPT realization contains missing pixels.")
+    wcs = dict(meta, CTYPE1="CRLN-CAR", CTYPE2="CRLT-CAR")
+    lon0, fx, fy, _ = _geometry(wcs, data.shape, False, linear=True)
+    record = ["Native ADAPT Carrington map, linear latitude"]
+    if realization is not None:
+        record.append(f"ADAPT realization {realization} (zero based)")
+        meta = dict(meta, REALIZATION=int(realization))
+    if fx or fy:
+        record.append(f"Reversed longitude={fx}, latitude={fy}")
+    return Magnetogram(data[::(-1 if fy else 1), ::(-1 if fx else 1)],
+                       unit=meta.get("BUNIT"), lon0=lon0, latitude_grid="linear",
+                       obstime=meta.get("MAPTIME") or _time(meta), _meta=meta,
+                       _history=record, _header=header)
+
+
+def _load(data, metadata, header=None, realization=None):
     meta = {k.upper(): v for k, v in metadata.items() if k}
+    if str(meta.get("MODEL", "")).strip().upper() == "ADAPT":
+        return _adapt(data, meta, header, realization)
+    if realization is not None:
+        raise ValueError("realization requires an ADAPT cube.")
     if np.ndim(data) != 2:
         raise ValueError("Select one two-dimensional radial image.")
     gong = str(meta.get("TELESCOP", "")).upper().endswith("GONG")
@@ -121,7 +173,8 @@ def _load(data, metadata, header=None):
     gong_field = gong and str(meta.get("IMTYPE", "")).upper() == "MAGNETIC"
     if not (gong_field or re.search(r"\b(radial|b\s*r)\b", labels)):
         raise ValueError("Cannot establish radial field. Supply a verified Br map with BTYPE.")
-    lon0, flip_x, flip_y, native = _geometry(meta, data.shape, gong)
+    linear = str(meta.get("CTYPE2", "")).upper() == "CRLT-CAR"
+    lon0, flip_x, flip_y, native = _geometry(meta, data.shape, gong, linear)
     prior = meta.get("HISTORY", ())
     history = [prior] if isinstance(prior, str) else list(prior)
     if native:
@@ -133,20 +186,26 @@ def _load(data, metadata, header=None):
         data = data[::-1, :]
         history.append("Reversed latitude axis")
     return Magnetogram(data, unit=meta.get("BUNIT"), lon0=lon0, obstime=_time(meta),
+                       latitude_grid="linear" if linear else "equal_area",
                        _meta=meta, _history=history, _header=header)
 
 
-def read_fits(path, *, hdu):
+def read_fits(path, *, hdu, realization=None):
     fits = fits_module()
     with fits.open(path, memmap=False) as hdus:
         images = [i for i, entry in enumerate(hdus)
-                  if entry.is_image and entry.header.get("NAXIS") == 2]
+                  if entry.is_image and (entry.header.get("NAXIS") == 2 or
+                  (entry.header.get("NAXIS") == 3 and
+                   str(entry.header.get("MODEL", "")).strip().upper() == "ADAPT"))]
         if hdu is None:
+            cubes = [i for i in images if hdus[i].header["NAXIS"] == 3]
+            if len(cubes) == 1:
+                images = cubes
             if len(images) != 1:
-                raise ValueError(f"Select one 2D image with hdu=INDEX. Candidates {images}.")
+                raise ValueError(f"Select one 2D image or ADAPT cube with hdu=INDEX. Candidates {images}.")
             hdu = images[0]
         if isinstance(hdu, bool) or not isinstance(hdu, Integral) or hdu not in images:
-            raise ValueError(f"hdu must index a 2D image. Candidates {images}.")
+            raise ValueError(f"hdu must index a 2D image or ADAPT cube. Candidates {images}.")
         image = hdus[int(hdu)]
         # Reading scaled data can mutate the in-memory FITS header.
         header = image.header.copy()
@@ -160,7 +219,7 @@ def read_fits(path, *, hdu):
                         r"CTYPE|CUNIT|CRPIX|CRVAL|CDELT|PC\d|CD\d|PV\d|BUNIT|BTYPE", key):
                     raise ValueError(f"Conflicting FITS values for {key}. Resolve the header first.")
                 meta[key] = card.value
-        return _load(image.data, meta, header.tostring())
+        return _load(image.data, meta, header.tostring(), realization)
 
 
 def from_sunpy(smap):
@@ -182,6 +241,9 @@ def _image(mag, *, br=None):
         CRPIX1=(nx + 1) / 2, CRPIX2=(ny + 1) / 2, CRVAL1=(mag.lon0 + 180) % 360,
         CRVAL2=0., CDELT1=360 / nx, CDELT2=math.degrees(2 / ny), PV2_1=1.,
     ))
+    if mag.latitude_grid == "linear":
+        header.update(CTYPE1="CRLN-CAR", CTYPE2="CRLT-CAR", CDELT2=180/ny)
+        del header["PV2_1"]
     for key, value in (("INSTRUME", mag.instrument), ("CAR_ROT", mag.rotation),
                        ("DATE-OBS", mag.obstime), ("TIMESYS", mag.meta.get("TIMESYS")),
                        ("SRCTELE", mag.meta.get("SRCTELE", mag.meta.get("TELESCOP")))):
@@ -213,7 +275,7 @@ def write_source_surface(solution, path, *, overwrite):
     br = solution.source_surface_br
     if (mag.frame != "carrington" or not math.isfinite(mag.lon0)
             or br.shape != mag.shape or not torch.isfinite(br).all()):
-        raise ValueError("A finite source field and matching Carrington CEA grid are required.")
+        raise ValueError("A finite source field and matching Carrington grid are required.")
     image = _image(mag, br=br)
     header = image.header
     header["CONTENT"] = "PFSS source surface radial magnetic field"
@@ -221,6 +283,6 @@ def write_source_surface(solution, path, *, overwrite):
     header["RSS"] = (model.rss.item(), "Source surface radius in solar radii")
     header["NR"] = (model.nr, "Number of logarithmic radial cells")
     header["MEANBR"] = (mag.mean_field.item(), "Mean removed from input in G")
-    header.add_history("Subtracted the equal-area mean of the photospheric radial field.")
+    header.add_history("Subtracted the area-weighted mean of the photospheric radial field.")
     header.add_history("PFSS-Torch extrapolation to direct source-surface radial faces.")
     image.writeto(path, overwrite=overwrite, checksum=True)

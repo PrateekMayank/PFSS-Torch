@@ -5,6 +5,7 @@ Start with the [offline example](../README.md) and a 1 G tilted dipole. The [exa
 | Task | Guide |
 |---|---|
 | Prepare a magnetogram or convert units | [FITS and SunPy](magnetograms.md) |
+| Select a Carrington ensemble member on a linear latitude grid | [Native ADAPT maps](adapt.md) |
 | Sample fields, plot shells and export maps | [Field products](products.md) |
 | Trace open and closed lines | [Topology](topology.md) |
 | Differentiate an observable or calibrate a radius | [Sensitivity and optimization](sensitivity.md) |

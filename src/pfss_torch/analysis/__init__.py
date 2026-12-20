@@ -104,7 +104,7 @@ def sensitivity(model, observable, wrt, radius, latitude, longitude, lmax, thres
         slopes = (controls.basis*g).sum((-1, -2))
         harmonics = MappingProxyType(dict(zip(controls.names, slopes.unbind())))
     label = getattr(observable, "__name__", "custom") if callable(observable) else observable
-    ref = dict(observable=label, shape=mag.shape, lon0=mag.lon0, frame=mag.frame,
+    ref = dict(observable=label, shape=mag.shape, latitude_grid=mag.latitude_grid, lon0=mag.lon0, frame=mag.frame,
                rotation=mag.rotation, obstime=mag.obstime, rss=r.item(), nr=model.nr,
                threshold=threshold, lmax=lmax if harmonics else None, **point)
     units = dict(value=unit)

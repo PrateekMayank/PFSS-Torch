@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Read individual Carrington ADAPT realizations and solve directly on their linear latitude grid. Flux integrals and magnetogram corrections account for the area of each cell. GONG synoptic maps retain the equal-area default. See the [ADAPT guide](docs/adapt.md).
+
 ## 1.0.0
 
 First public release of the spherical PFSS solver and its Python interface.

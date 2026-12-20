@@ -16,7 +16,19 @@ Rotate the 3D corona and change the source-surface radius to see how coronal-hol
 
 [![PFSS-Torch Explorer showing open and closed magnetic field lines above the CR 2301 GONG magnetogram, with coronal-hole boundaries outlined in yellow](docs/assets/pfss-torch-explorer.png)](https://www.prateekmayank.com/pfss-torch-explorer.html)
 
-## Install
+## Native ADAPT maps
+
+PFSS-Torch reads Carrington ADAPT realizations on their original, uniformly spaced latitude rows. The solver accounts for the smaller cell areas near the poles, so you can use the map without remapping it. GONG synoptic maps retain their equal-area grid.
+
+For ADAPT, install the GitHub source in a fresh environment with Git installed. The current PyPI files predate this feature.
+
+```sh
+python -m pip install "pfss-torch[io] @ git+https://github.com/PrateekMayank/PFSS-Torch.git@main"
+```
+
+Select a member with `mag = pfss.read(path, realization=0)` and pass it to `pfss.Model(mag, nr=100, rss=2.5)`. See the [ADAPT guide](docs/adapt.md) and [runnable example](examples/adapt.py).
+
+## Install from PyPI
 
 Use Python 3.10 or newer. The solar extra includes FITS, SunPy, plotting and field-line tracing.
 
@@ -104,7 +116,7 @@ See [Magnetograms](docs/magnetograms.md) for SunPy, FITS export, grid convention
 | `solver(m, r)` | Full collocated volume with Br, Btheta, Bphi and radii |
 | `solver.faces(m, r)` | Native staggered components for conservation tests |
 
-Use a real finite cylindrical equal-area array of shape (nlat, nlon) with rows increasing south to north in sine latitude and columns increasing in longitude. Omit the repeated longitude endpoint. The solver removes each map's mean. Radii use solar radii. Positive Btheta points south. The grid repeats the longitude seam. Use the direct source map for flux because averaging on the collocated outer layer retains a small tangential residual.
+By default, use a real finite cylindrical equal-area array of shape (nlat, nlon) with rows increasing south to north in sine latitude and columns increasing in longitude. Omit the repeated longitude endpoint. The solver removes each map's mean. Radii use solar radii. Positive Btheta points south. The grid repeats the longitude seam. Use the direct source map for flux because averaging on the collocated outer layer retains a small tangential residual.
 
 The default is CPU float64. Set device and dtype explicitly for accelerators. Fixed-height shells use a common source radius within a batch. Point sampling accepts one map. Call block_value_and_grad for additive scalar losses when only first derivatives are needed.
 

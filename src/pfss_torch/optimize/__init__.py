@@ -137,10 +137,19 @@ def constrained_perturbation(model, observable, constraint, radius, latitude, lo
     k, g = local.magnetogram, flux.magnetogram
     # Rescale before products because squared Mx gradients can overflow float32.
     g = g/g.abs().max().clamp_min(torch.finfo(g.dtype).tiny)
+    # Gradients are covectors. In coordinates sqrt(W) dM, the physical
+    # metric is Euclidean and the corresponding gradient is g/sqrt(W).
+    root = None
+    if mag.latitude_grid == "linear":
+        w = mag.cell_area
+        root = (w/w.mean()).sqrt()
+        k, g = k/root, g/root
     if basis == "harmonics":
         # Orthogonal projection in physical pixel space. Unit-RMS sampled modes
-        # need not be mutually orthogonal on a discrete equal-area grid.
+        # need not be mutually orthogonal on a discrete grid.
         B = mag._controls(lmax).basis.flatten(1).T
+        if root is not None:
+            B = B*root.expand_as(k).reshape(-1, 1)
         Q = torch.linalg.qr(B, mode="reduced").Q
         k, g = (Q @ (Q.T @ torch.stack([k.flatten(), g.flatten()], 1))).T.reshape(2, *mag.shape)
 
@@ -154,10 +163,15 @@ def constrained_perturbation(model, observable, constraint, radius, latitude, lo
         return degenerate("degenerate_constraint")
     g = g/g.norm()
     q = k - (k*g).sum()*g
-    q = q-q.mean()
+    if root is not None:
+        q = q-root*(q*root).mean()
+    else:
+        q = q-q.mean()
     if q.norm() <= eps*local.magnetogram.norm():
         return degenerate("degenerate_objective")
     delta = amp*(q / q.square().mean().sqrt())
+    if root is not None:
+        delta = delta/root
     updated = mag._with_field(mag.br+delta, f"Constrained {observable} {basis} {amp.item():g} G RMS")
     trial = model._at(updated, model.rss)
     value, _ = evaluate(trial, observable, point, threshold)

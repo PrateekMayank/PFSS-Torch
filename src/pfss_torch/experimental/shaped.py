@@ -1,10 +1,11 @@
-"""Differentiable equipotential ellipsoidal outer boundary in the CEA PFSS basis.
+"""Differentiable equipotential ellipsoidal outer boundary in the native PFSS basis.
 
 The ordinary spherical solution supplies all angular modes. A band-limited
 homogeneous Laplace correction cancels the potential on a quadric by collocation.
 """
 import math
 import torch
+from ..grid import area_mean, LatitudeGrid
 from torch import nn
 from ..core import PFSS, Field
 from .transport import TransportTopology, TransportSightlines
@@ -17,15 +18,19 @@ def xyz(s,phi):
     c=(1-s.square()).clamp_min(0).sqrt()
     return torch.stack(torch.broadcast_tensors(c*phi.cos(),c*phi.sin(),s),-1)
 
-def directions(ny,nx,like,edges=False):
+def directions(ny,nx,like,edges=False,latitude_grid="equal_area"):
     y=torch.arange(ny+int(edges),device=like.device,dtype=like.dtype)
     x=torch.arange(nx+int(edges),device=like.device,dtype=like.dtype)
     d=0 if edges else .5
-    return xyz(2*(y[:,None]+d)/ny-1,2*math.pi*(x+d)/nx)
+    s=2*(y[:,None]+d)/ny-1
+    if latitude_grid=="linear":
+        grid=LatitudeGrid(ny,nx,latitude_grid)
+        s=like.new_tensor(grid.edges if edges else grid.centers)[:,None]
+    return xyz(s,2*math.pi*(x+d)/nx)
 
 class Ellipsoid:
     """x^T A x + 2 c d^T x = c^2. Positive definite A and origin inside."""
-    def __init__(self,mean,controls,unit):
+    def __init__(self,mean,controls,unit,area=None):
         if controls.shape!=(8,): raise ValueError("Eight shape controls required")
         if not 1.5<=mean<=3.5: raise ValueError("Mean radius outside [1.5,3.5]")
         # Orthonormal trace-free tensor basis. Norm limiter guarantees pointwise bounds.
@@ -36,8 +41,9 @@ class Ellipsoid:
         t=b/math.sqrt(3)
         self.A=torch.eye(3,device=v.device,dtype=v.dtype)+torch.stack(
             (a-t,h,j,h,-a-t,k,j,k,2*t)).view(3,3)
+        self.latitude_grid="linear" if area is not None else "equal_area"
         self.mean=mean
-        self.c=mean/self._ratio(unit).mean()
+        self.c=mean/area_mean(self._ratio(unit),area)
     def _ratio(self,u):
         z=u@self.d
         return 1/(((u@self.A*u).sum(-1)+z.square()).sqrt()+z)
@@ -67,7 +73,7 @@ def remap(values,loc):
 
 class Extension(PFSS):
     """Continue the original radial recurrence beyond the reference sphere."""
-    def _synthesize(self,state,indices,radial=False):
+    def _spectrum(self,state,indices,radial=False,*,differences=False):
         coeff,a,b,ratio,denom,end,delta=state
         k=indices[:,None,None,None]
         transfer=((-k*a).exp()+ratio*(-end*a+(k-end)*b).exp())/denom
@@ -75,20 +81,19 @@ class Extension(PFSS):
         def order(x):return x.permute(2,1,0,3).unsqueeze(-2)
         packed=coeff[:,:,None]*order(transfer)+delta[:,:,None]*order(z)
         if not radial: packed=packed/self.lam[:,None,None,None,:]
-        modes=torch.bmm(packed.flatten(1,3),self.q.transpose(1,2))
-        modes=modes.unflatten(1,packed.shape[1:4]).permute(1,2,4,0,3)
-        return torch.fft.irfft(torch.view_as_complex(modes.contiguous()),n=self.nlon)
+        return self._angular_modes(packed,differences)
 
 class ShapedPFSS(nn.Module):
     """Single-map solve, length units of R_sun. Radius array has shape (nr+1,ny+1,nx+1)."""
-    def __init__(self,nlon=360,nlat=180,nr=48,*,degree=16,dtype=torch.float64,device='cpu'):
+    def __init__(self,nlon=360,nlat=180,nr=48,*,degree=16,latitude_grid="equal_area",dtype=torch.float64,device='cpu'):
         super().__init__()
-        self.base=PFSS(nlon,nlat,nr,dtype=dtype,device=device)
-        self.ext=Extension(nlon,nlat,2*nr+6,dtype=dtype,device=device)
+        self.latitude_grid=latitude_grid
+        self.base=PFSS(nlon,nlat,nr,latitude_grid=latitude_grid,dtype=dtype,device=device)
+        self.ext=Extension(nlon,nlat,2*nr+6,latitude_grid=latitude_grid,dtype=dtype,device=device)
         self.nr=nr
         q=self.base.q
-        self.register_buffer('cells',directions(nlat,nlon,q),persistent=False)
-        self.register_buffer('edges',directions(nlat,nlon,q,True),persistent=False)
+        self.register_buffer('cells',directions(nlat,nlon,q,latitude_grid=latitude_grid),persistent=False)
+        self.register_buffer('edges',directions(nlat,nlon,q,True,latitude_grid),persistent=False)
         L=min(degree,nlon//2-1,nlat-1)
         modes=[(m,j,f) for m in range(L+1) for j in range(L+1-m)
                if m+j>0 for f in range(1+(m>0))]
@@ -96,12 +101,19 @@ class ShapedPFSS(nn.Module):
         for key,val in zip(['m','j','f'],[m,j,f]):self.register_buffer(key,val,persistent=False)
         # Oversample the polar caps because the eigenvectors use equal-area latitudes.
         iy=torch.linspace(0,nlat-1,min(3*L+1,nlat),device=q.device).round().long()
-        iy=torch.cat((iy,torch.arange(min(5,nlat),device=q.device),nlat-1-torch.arange(min(5,nlat),device=q.device))).unique()
+        if latitude_grid=="equal_area":
+            iy=torch.cat((iy,torch.arange(min(5,nlat),device=q.device),nlat-1-torch.arange(min(5,nlat),device=q.device))).unique()
         ix=torch.arange(0,nlon,max(1,nlon//(3*L+1)),device=q.device)
         phi=(2*math.pi/nlon)*ix.to(dtype)[:,None]*m
         lat=q[m,:,j].T[iy]
         lon=torch.where(f==0,phi.cos(),-phi.sin())*torch.where(m==0,1.,2.)/nlon
         Y=(lat[:,None,:]*lon[None,:,:]).flatten(0,1)
+        if latitude_grid=="linear":
+            # Weight each sampled strip by its represented solid angle.
+            cut=(iy[1:]+iy[:-1]+1)//2
+            boundaries=torch.cat((iy[:1],cut,iy[-1:]+1))
+            weights=self.base.s_edges[boundaries].diff().sqrt()
+            self.register_buffer("row_weight",weights.repeat_interleave(len(ix))[:,None],persistent=False)
         self.register_buffer('Y',Y,persistent=False)
         self.register_buffer('points',self.cells[iy[:,None],ix].reshape(-1,3),persistent=False)
 
@@ -127,6 +139,9 @@ class ShapedPFSS(nn.Module):
         mat=fac*self.Y*(xp*bb.expm1()-xm*neg)/(norm*la)
         # Free gauge absorbs the monopole of potential without introducing flux.
         mat=torch.cat((mat,self.Y.new_full((len(mat),1),1/(self.base.nlon*math.sqrt(self.base.nlat)))),1)
+        if self.latitude_grid=="linear":
+            mat=mat*self.row_weight
+            rhs=rhs*self.row_weight[:,0]
         sol=torch.linalg.solve(mat.T@mat,-mat.T@rhs)
         delta=torch.zeros_like(coeff)
         delta[m,0,f,j]=sol[:-1]/norm
@@ -143,7 +158,7 @@ class ShapedPFSS(nn.Module):
         return torch.stack((torch.ones_like(nr),nt/nr,np_/nr),-1)
 
     def forward(self,magnetogram,rin,mean,controls,*,project=True):
-        surf=Ellipsoid(mean,controls,self.cells)
+        surf=Ellipsoid(mean,controls,self.cells,self.base.cell_area if self.latitude_grid=="linear" else None)
         _,_,h,state=self.base._prepare(magnetogram,mean/rin)
         delta=self.correction(state,h,surf)
         args=(*state,self.nr-1,delta)
@@ -171,20 +186,22 @@ class ShapedPFSS(nn.Module):
 
 
 class ShapedTopology(TransportTopology):
-    def __init__(self,nlon=360,nlat=180,nr=48,*,degree=16,dtype=torch.float64,device='cpu'):
-        super().__init__(nlon,nlat,nr,dtype=dtype,device=device)
-        self.shaped=ShapedPFSS(nlon,nlat,nr,degree=degree,dtype=dtype,device=device)
+    def __init__(self,nlon=360,nlat=180,nr=48,*,degree=16,latitude_grid="equal_area",dtype=torch.float64,device='cpu'):
+        super().__init__(nlon,nlat,nr,latitude_grid=latitude_grid,dtype=dtype,device=device)
+        self.shaped=ShapedPFSS(nlon,nlat,nr,degree=degree,latitude_grid=latitude_grid,dtype=dtype,device=device)
 
     def forward(self,magnetogram,rin,mean,controls):
         field,br,surf=self.shaped(magnetogram,rin,mean,controls)
         lr=(field.radii[-1,1::2,1::2]/rin).log()
         vol=self.transport(field.vectors,lr,surface=surf,rin=rin)
-        return (vol,self.sheet(br),reversal_geometry(field.Br)),surf
+        return (vol,self.sheet(br),reversal_geometry(field.Br,self.latitude_grid)),surf
 
 class ShapedSightlines(TransportSightlines):
     """Integrate along the two unequal exterior segments and the chord if present."""
     def forward(self,maps,rin,mean):
         state,surface=maps
+        if surface.latitude_grid != self.latitude_grid:
+            raise ValueError("Use the same latitude_grid for topology and sightlines")
         b=self.b[self.ix,None]
         if (b<rin).any():raise ValueError('line of sight crosses inner boundary')
         lo,hi=surface.roots(self.foot,self.look)

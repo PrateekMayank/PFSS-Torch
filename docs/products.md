@@ -56,7 +56,7 @@ sol.write_source_surface("source.fits.gz")
 
 The overview compares the balanced photospheric input with the direct source map. The dark contour marks the polarity reversal where both signs occur. The vertical ticks are latitude in degrees, spaced uniformly in sine latitude on the grid. Interior components are br, btheta, bphi and bmag. At either boundary only br is accepted. Each panel has an independent scale in G. Rounded limits use the 90th percentile of absolute photospheric field and the 99th percentile elsewhere. Colorbar extensions mark clipping. The data tensors retain the full range.
 
-The plot functions return editable Matplotlib objects. Pass ax to plot_map to embed it. Call pyplot.show() yourself in an interactive session. Export writes detached source Br to FITS with CEA coordinates, RSS, NR, PFSSVER, MEANBR, history and available observation metadata. It preserves existing files unless overwrite=True. The exported field belongs to the outer boundary.
+The plot functions return editable Matplotlib objects. Pass ax to plot_map to embed it. Call pyplot.show() yourself in an interactive session. Export writes detached source Br to FITS with CEA or CAR coordinates, RSS, NR, PFSSVER, MEANBR, history and available observation metadata. It preserves existing files unless overwrite=True. The exported field belongs to the outer boundary.
 
 ## Differentiate the full unsigned flux
 

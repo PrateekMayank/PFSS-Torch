@@ -4,7 +4,7 @@ from numbers import Integral
 
 import torch
 
-from .magnetogram import MagnetogramControls, _basis, balance
+from .magnetogram import MagnetogramControls, _basis
 from ..solution import _coordinate
 
 
@@ -28,7 +28,7 @@ class Adjustments:
 
     def _controls(self, lmax=0):
         ny, nx = self.shape
-        return MagnetogramControls(nx, ny, lmax=lmax, lon0=self.lon0,
+        return MagnetogramControls(nx, ny, lmax=lmax, lon0=self.lon0, latitude_grid=self.latitude_grid,
                                    dtype=self.br.dtype, device=self.br.device)
 
     def scale(self, factor):
@@ -63,7 +63,13 @@ class Adjustments:
         s = (2*(torch.arange(ny, dtype=torch.float64)+.5)/ny-1)[:, None]
         phi = ((torch.arange(nx, dtype=torch.float64)+.5)*360/nx+self.lon0).deg2rad()[None]
         key = (l, int(m), "C" if phase == "cos" else "S")
-        name, pattern = next(_basis(s, phi, l, only=key))
+        area = None
+        if self.latitude_grid == "linear":
+            from ..grid import LatitudeGrid
+            grid = LatitudeGrid(ny, nx, self.latitude_grid)
+            s = torch.from_numpy(grid.centers)[:, None]
+            area = torch.from_numpy(grid.solid_angle)
+        name, pattern = next(_basis(s, phi, l, only=key, area=area))
         return self._with_field(self.br+a*pattern.to(self.br),
                                 f"Added {name} amplitude {a.item():.9g} G RMS")
 
@@ -77,7 +83,7 @@ class Adjustments:
         if d[:2].norm() <= 32*torch.finfo(d.dtype).eps*d.norm():
             if t != 0 or p != 0 or t.requires_grad or p.requires_grad:
                 raise ValueError("Undefined dipole longitude. Use Cartesian degree-one modes.")
-            delta = (f-1)*balance((ctrl.xyz*d).sum(-1))
+            delta = (f-1)*ctrl._balance((ctrl.xyz*d).sum(-1))
         else:
             delta = ctrl.dipole_adjustment(self.br, gain=f-1, tilt_change_deg=t,
                                            lon_change_deg=p)

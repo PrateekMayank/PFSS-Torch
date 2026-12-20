@@ -24,6 +24,7 @@ class CoronalHoles:
     status: np.ndarray
     magnetogram: np.ndarray
     lon0: float
+    latitude_grid: str = "equal_area"
 
     def plot(self, background="magnetogram"):
         """Overlay positive and negative open-region boundaries on the input."""
@@ -48,6 +49,7 @@ class FieldLines:
     magnetogram: np.ndarray
     lon0: float
     rss: float
+    latitude_grid: str = "equal_area"
 
     def __len__(self):
         return len(self.paths)
@@ -101,17 +103,19 @@ def _settings(nr, rss, step_size, max_steps):
     return rss, float(step_size), nr/np.log(rss), int(max_steps)
 
 
-def _holes(field, br, lon0, settings):
+def _holes(field, br, lon0, settings, latitude_grid="equal_area"):
     from ._rk import mask
     ny, nx = br.shape
     phi, s = np.meshgrid((np.arange(nx)+.5)*(2*np.pi/nx), (np.arange(ny)+.5)*(2/ny)-1)
+    if latitude_grid=="linear":
+        s = np.sin(s*np.pi/2)
     xyz = _xyz(1., s, phi).reshape(-1, 3)
-    ends = mask(field, xyz, *settings)
+    ends = mask(field, xyz, *settings, linear=latitude_grid=="linear")
     status = _codes(np.column_stack([np.ones_like(ends), ends])).reshape(br.shape)
     opened = status == "open"
     valid = opened | (status == "closed")
     polarity = np.where(opened, np.sign(br), 0).astype(np.int8)
-    return CoronalHoles(opened, valid, polarity, status, br, lon0)
+    return CoronalHoles(opened, valid, polarity, status, br, lon0, latitude_grid)
 
 
 @torch.no_grad()
@@ -120,8 +124,8 @@ def coronal_holes(solution, step_size, max_steps):
     model = solution.model
     mag = model.magnetogram
     settings = _settings(model.nr, model.rss.item(), step_size, max_steps)
-    field = cartesian(solution.grid().vectors.cpu().numpy())
-    return _holes(field, _array(mag.balanced_br), mag.lon0, settings)
+    field = cartesian(solution.grid().vectors.cpu().numpy(), mag.latitude_grid=="linear")
+    return _holes(field, _array(mag.balanced_br), mag.lon0, settings, mag.latitude_grid)
 
 
 def _seeds(seeds, n_seeds, rss, lon0):
@@ -152,11 +156,11 @@ def _seeds(seeds, n_seeds, rss, lon0):
     return seeds
 
 
-def _interpolate(br, points, lon0):
+def _interpolate(br, points, lon0, linear=False):
     """Bilinear radial faces. Wrap longitude and clamp to extreme latitude centers."""
     ny, nx = br.shape
     x = ((points[:, 2] - lon0) % 360) * (nx/360) - .5
-    y = np.clip((1 + np.sin(np.deg2rad(points[:, 1]))) * ny/2 - .5, 0, ny-1)
+    y = np.clip((1 + (points[:, 1]/90 if linear else np.sin(np.deg2rad(points[:, 1])))) * ny/2 - .5, 0, ny-1)
     j, i = np.floor(y).astype(int), np.floor(x).astype(int)
     dx, dy = x-i, y-j
     def row(k):
@@ -164,7 +168,8 @@ def _interpolate(br, points, lon0):
     return (1-dy)*row(j) + dy*row(np.minimum(j+1, ny-1))
 
 
-def _trace(field, points, br, source, lon0, settings):
+def _trace(field, points, br, source, lon0, settings, latitude_grid="equal_area"):
+    linear = latitude_grid=="linear"
     from ._rk import direction, follow
     rss, h, scale, limit = settings
     xyz = _xyz(points[:, 0], np.sin(np.deg2rad(points[:, 1])),
@@ -177,7 +182,7 @@ def _trace(field, points, br, source, lon0, settings):
         r = points[q, 0]
         boundary = 1 if r == 1 else (2 if r == rss else 0)
         if boundary:
-            a, b, c, ok = direction(field, *seed, scale)
+            a, b, c, ok = direction(field, *seed, scale, linear)
             radial = a*seed[0] + b*seed[1] + c*seed[2]
         count = [0, 0]
         for side, sign in enumerate((-1, 1)):
@@ -188,7 +193,7 @@ def _trace(field, points, br, source, lon0, settings):
                 labels[q, side] = boundary
             else:
                 labels[q, side], count[side] = follow(
-                    field, seed, sign*h, rss, scale, limit, buffers[side])
+                    field, seed, sign*h, rss, scale, limit, buffers[side], linear)
         path = _physical(np.concatenate([buffers[0, count[0]:0:-1],
                                          buffers[1, :count[1]+1]]), lon0)
         for side, index in enumerate((0, -1)):
@@ -204,8 +209,8 @@ def _trace(field, points, br, source, lon0, settings):
     footpoints = np.where(feet[..., None], endpoints, np.nan)
     photosphere = endpoints[feet & opened[:, None]]
     outer = endpoints[(labels == 2) & opened[:, None]]
-    inner_br = _interpolate(br, photosphere, lon0)
-    outer_br = _interpolate(source, outer, lon0)
+    inner_br = _interpolate(br, photosphere, lon0, linear)
+    outer_br = _interpolate(source, outer, lon0, linear)
     polarity = np.zeros(len(status), dtype=np.int8)
     polarity[opened] = np.sign(inner_br).astype(np.int8)
     expansion = np.full(len(status), np.nan)
@@ -216,7 +221,7 @@ def _trace(field, points, br, source, lon0, settings):
     reason[ids] = "ok"
     expansion[ids] = np.abs(inner_br[good])/(rss**2*np.abs(outer_br[good]))
     return FieldLines(tuple(paths), footpoints, feet, opened, valid, polarity,
-                      expansion, reason, status, endpoints, points, br, lon0, rss)
+                      expansion, reason, status, endpoints, points, br, lon0, rss, latitude_grid)
 
 
 @torch.no_grad()
@@ -226,9 +231,9 @@ def trace(solution, seeds, n_seeds, step_size, max_steps):
     mag = m.magnetogram
     settings = _settings(m.nr, m.rss.item(), step_size, max_steps)
     points = _seeds(seeds, n_seeds, settings[0], mag.lon0)
-    field = cartesian(solution.grid().vectors.cpu().numpy())
+    field = cartesian(solution.grid().vectors.cpu().numpy(), mag.latitude_grid=="linear")
     return _trace(field, points, _array(mag.balanced_br),
-                  _array(solution.source_surface_br), mag.lon0, settings)
+                  _array(solution.source_surface_br), mag.lon0, settings, mag.latitude_grid)
 
 
 def _periodic_contours(z, lon0, level):
@@ -274,5 +279,7 @@ def neutral_line(solution):
     if not z.min() < 0 < z.max():
         return ()
     lon0 = solution.model.magnetogram.lon0
-    return tuple(Contour(p[:, 0], np.rad2deg(np.arcsin(p[:, 1])), solution.model.rss.item())
+    linear = solution.model.magnetogram.latitude_grid == "linear"
+    return tuple(Contour(p[:, 0], p[:,1]*90 if linear else np.rad2deg(np.arcsin(p[:, 1])),
+                         solution.model.rss.item())
                  for p in _periodic_contours(z, lon0, 0.) if len(p) > 1)

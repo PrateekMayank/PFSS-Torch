@@ -63,7 +63,7 @@ class Model:
         if r.ndim or r <= 1:
             raise ValueError("rss must be a finite scalar greater than 1 solar radius.")
         ny, nx = mag.shape
-        solver = PFSS(nx, ny, int(nr), device=dev, dtype=dtype, chunk_size=int(chunk_size))
+        solver = PFSS(nx, ny, int(nr), latitude_grid=mag.latitude_grid, device=dev, dtype=dtype, chunk_size=int(chunk_size))
         object.__setattr__(self, "magnetogram", mag)
         object.__setattr__(self, "rss", r)
         object.__setattr__(self, "nr", solver.nr)

@@ -37,7 +37,7 @@ def plot_holes(holes, background):
         labels.append(Patch(color="#54276e", label="Unresolved"))
     ax.set(xlim=(lon, lon+360), ylim=(-1, 1), ylabel="Latitude (°)",
            xlabel="Carrington longitude (°)", xticks=lon+np.arange(0, 361, 60))
-    ax.set_yticks([-1, -.5, 0, .5, 1], ["−90", "−30", "0", "30", "90"])
+    ax.set_yticks([-1, -.5, 0, .5, 1], ["−90", "−45", "0", "45", "90"] if holes.latitude_grid=="linear" else ["−90", "−30", "0", "30", "90"])
     ax.set_title("Open photospheric footpoints", loc="left", pad=12, color=_INK)
     ax.legend(handles=labels, frameon=False, ncol=len(labels), loc="lower right",
               bbox_to_anchor=(1, 1), borderaxespad=.2, fontsize=9)
@@ -64,6 +64,8 @@ def _surface(lines, camera, size=640):
     br = lines.magnetogram
     ny, nx = br.shape
     i = (lon*nx/360).astype(int) % nx
+    if lines.latitude_grid=="linear":
+        w = np.arcsin(np.clip(w,-1,1))*(2/np.pi)
     j = np.clip(((w+1)*ny/2).astype(int), 0, ny-1)
     scale = np.percentile(abs(br), 90) or 1.
     b = np.clip(br[j, i]/scale, -1., 1.)

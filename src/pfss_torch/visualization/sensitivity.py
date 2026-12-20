@@ -44,10 +44,10 @@ def plot_sensitivity(result, kind, ax):
                           vmin=-limit/factor, vmax=limit/factor)
         if "radius" in ref:
             x = (ref["longitude"] - lon) % 360 + lon
-            ax.scatter(x, np.sin(np.deg2rad(ref["latitude"])), marker="P", c=_INK,
+            ax.scatter(x, ref["latitude"]/90 if ref.get("latitude_grid")=="linear" else np.sin(np.deg2rad(ref["latitude"])), marker="P", c=_INK,
                        s=85, linewidths=1, edgecolor="white")
         ax.set_xticks(lon + np.arange(0, 361, 60))
-        ax.set_yticks([-1, -.5, 0, .5, 1], ["−90", "−30", "0", "30", "90"])
+        ax.set_yticks([-1, -.5, 0, .5, 1], ["−90", "−45", "0", "45", "90"] if ref.get("latitude_grid")=="linear" else ["−90", "−30", "0", "30", "90"])
         ax.set(xlabel="Carrington longitude (°)", ylabel="Latitude (°)")
         below, above = values.min() < -limit, values.max() > limit
         extend = ("both" if above else "min") if below else ("max" if above else "neither")

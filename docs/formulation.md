@@ -1,5 +1,7 @@
 # Mathematical formulation of the staggered PFSS extrapolation
 
+This derivation uses the equal-area grid for comparison with pfsspy. The [native ADAPT guide](adapt.md#area-and-gradients) describes the corresponding area-weighted operator for linear latitude.
+
 The target is the **field solver** in pfsspy 1.2.0. The reference files are [grid.py](https://github.com/dstansby/pfsspy/blob/1.2.0/pfsspy/grid.py), [pfss.py](https://github.com/dstansby/pfsspy/blob/1.2.0/pfsspy/pfss.py) and [output.py](https://github.com/dstansby/pfsspy/blob/1.2.0/pfsspy/output.py). The local experiments compare against the installed release and against sunkit-magex 1.1.0. They share the same numerical heritage. The continuous harmonic fields in §9 provide the independent reference.
 
 ## 1. Physics and coordinates

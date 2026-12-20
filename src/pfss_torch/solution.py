@@ -87,7 +87,7 @@ class Solution:
         m = self.model
         ny, nx = m.magnetogram.shape
         opts = dict(device=m.device, dtype=m.dtype)
-        lat = torch.linspace(-1, 1, ny + 1, **opts).asin().rad2deg()
+        lat = m._solver.s_edges.asin().rad2deg()
         lon = torch.linspace(0, 360, nx + 1, **opts) + m.magnetogram.lon0
         return lat, lon
 
@@ -149,7 +149,7 @@ class Solution:
         return plot_maps(self, radii=(1, self.model.rss), overview=True)
 
     def write_source_surface(self, path, *, overwrite=False):
-        """Write direct source Br in G with CEA geometry and model provenance."""
+        """Write direct source Br in G with the native geometry and model provenance."""
         from .io.maps import write_source_surface
         write_source_surface(self, path, overwrite=overwrite)
 

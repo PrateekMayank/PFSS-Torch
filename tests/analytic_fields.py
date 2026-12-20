@@ -3,7 +3,7 @@ import math
 import torch
 
 
-def harmonic(degree, ns, nr, rss, tilt=0.0):
+def harmonic(degree, ns, nr, rss, tilt=0.0, *, latitude_grid="equal_area"):
     """Zonal harmonic rotated about y. Returns input, exact grid vectors, flux."""
     def basis(s, p):
         z = s * math.cos(tilt) + (1 - s**2).clamp_min(0).sqrt() * p.cos() * math.sin(tilt)
@@ -16,7 +16,10 @@ def harmonic(degree, ns, nr, rss, tilt=0.0):
         raise ValueError("degree must be 1, 2 or 3")
     s = torch.linspace(-1, 1, ns+1, dtype=torch.float64)[:, None]
     p = torch.linspace(0, 2*math.pi, 2*ns+1, dtype=torch.float64)[None]
-    m, _ = basis((s[:-1]+s[1:])/2, (p[:, :-1]+p[:, 1:])/2)
+    mid = (s[:-1]+s[1:])/2
+    if latitude_grid == "linear":
+        s, mid = (s*math.pi/2).sin(), (mid*math.pi/2).sin()
+    m, _ = basis(mid, (p[:, :-1]+p[:, 1:])/2)
     y, dy = basis(s, p)
     sn = (1-s**2).clamp_min(0).sqrt()
     yt = dy * (s * p.cos()*math.sin(tilt) - sn*math.cos(tilt))
@@ -31,7 +34,7 @@ def harmonic(degree, ns, nr, rss, tilt=0.0):
     return m, torch.stack((c*y, d*yt, d*yp), -1), float(2*math.pi*integral*rss**2*c[-1])
 
 
-def physics(faces, rss):
+def physics(faces, rss, *, latitude_grid="equal_area"):
     """Maximum absolute integral residuals, normalized by largest participating term."""
     br, bt, bp = faces
     nr, ns1, np_ = bt.shape
@@ -42,7 +45,9 @@ def physics(faces, rss):
     r = (torch.arange(nr+1, dtype=br.dtype, device=br.device)*h).exp()[:, None, None]
     rc = (r[:-1]*r[1:]).sqrt()
     area = r.square().diff(dim=0)/2
-    fr = br * r.square() * (2*dp/(ns1-1))
+    if latitude_grid == "linear":
+        s, sc = (s*math.pi/2).sin(), (sc*math.pi/2).sin()
+    fr = br * r.square() * (s.diff()[:,None]*dp)
     fs = -bt * area * (1-s**2).sqrt()[:, None] * dp
     fp = bp * area * s.asin().diff()[:, None]
     div = fr.diff(dim=0) + fs.diff(dim=1) + fp.diff(dim=2)

@@ -19,7 +19,7 @@ def write_html(lines, path, longitude, latitude, overwrite):
     br = lines.magnetogram
     scale = np.percentile(abs(br), 90) or 1.
     pixels = np.rint(np.clip(br / scale, -1, 1)*127).astype(np.int8)
-    payload = dict(paths=data, limits=[float(longitude), float(latitude)],
+    payload = dict(linear=lines.latitude_grid=="linear", paths=data, limits=[float(longitude), float(latitude)],
                    rss=lines.rss, lon0=lines.lon0, skipped=len(lines)-len(data),
                    magnetogram=pixels.tolist())
     text = _HTML.replace("DATA_HERE", json.dumps(payload, allow_nan=False, separators=(",", ":")))
@@ -85,7 +85,8 @@ function draw(){
   const x=(i+.5)*2/N-1,y=1-(j+.5)*2/N,q=1-x*x-y*y;
   if(q<0)continue;
   const z=Math.sqrt(q),a=C*z-B*y,w=C*y+B*z,u=(Math.atan2(x,a)/rad+lon-data.lon0+720)%360;
-  const row=br[Math.min(br.length-1,Math.max(0,Math.floor((w+1)*br.length/2)))];
+  const tlat=data.linear?Math.asin(Math.max(-1,Math.min(1,w)))*2/Math.PI:w;
+  const row=br[Math.min(br.length-1,Math.max(0,Math.floor((tlat+1)*br.length/2)))];
   const b=row[Math.floor(u*row.length/360)]/127,t=Math.abs(b),l=.47+.48*z+.12*y-.06*x,k=(j*N+i)*4;
   img.data[k]=l*(112+t*(b>0?143:-86));img.data[k+1]=l*(128-t*14);
   img.data[k+2]=l*(148+t*(b>0?-77:71));img.data[k+3]=255;

@@ -45,7 +45,7 @@ def _scale(z, *, photosphere):
     return math.ceil(high / step) * step
 
 
-def _draw(ax, data, lon0, component, title=None, neutral=False):
+def _draw(ax, data, lon0, component, title=None, neutral=False, linear=False):
     from matplotlib.colors import LinearSegmentedColormap
 
     r, z, nodes = data
@@ -73,7 +73,7 @@ def _draw(ax, data, lon0, component, title=None, neutral=False):
     ax.set_xlim(lon0, lon0 + 360)
     ax.set_ylim(-1, 1)
     ax.set_xticks(lon0 + np.arange(0, 361, 60))
-    ax.set_yticks([-1, -.5, 0, .5, 1], ["−90", "−30", "0", "30", "90"])
+    ax.set_yticks([-1, -.5, 0, .5, 1], ["−90", "−45", "0", "45", "90"] if linear else ["−90", "−30", "0", "30", "90"])
     ax.set_xlabel("Carrington longitude (°)", color=_INK)
     ax.set_ylabel("Latitude (°)", color=_INK)
     ax.set_title(title or rf"{_LABEL[component]} at {r:g} $R_\odot$",
@@ -96,7 +96,7 @@ def plot_map(solution, *, radius, component="br", ax=None):
     data = _map(solution, radius, component)
     if ax is None:
         _, ax = plt.subplots(figsize=(6.8, 4.65), layout="constrained")
-    _draw(ax, data, solution.model.magnetogram.lon0, component)
+    _draw(ax, data, solution.model.magnetogram.lon0, component, linear=solution.model.magnetogram.latitude_grid=="linear")
     return ax.figure, ax
 
 
@@ -120,5 +120,5 @@ def plot_maps(solution, *, radii, component="br", overview=False):
             title = ("Balanced photosphere" if i == 0 else
                      rf"Source surface at {item[0]:g} $R_\odot$")
         _draw(ax, item, solution.model.magnetogram.lon0, component,
-              title=title, neutral=overview and i == 1)
+              linear=solution.model.magnetogram.latitude_grid=="linear", title=title, neutral=overview and i == 1)
     return fig, axes

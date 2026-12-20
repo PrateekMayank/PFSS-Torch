@@ -32,7 +32,7 @@ Each call returns a new magnetogram with a history entry. Calls compose in order
 | `mag.adjust_dipole(factor=1.1, tilt_change=5, longitude_change=2)` | Change the fitted degree-one field while preserving the residual. Tilt increases away from north. Use degree-one harmonics if the axis has undefined longitude. |
 | `mag.add_bipole(flux_mx=1e22, latitude=20, longitude=140)` | Add opposite lobes with signed flux per lobe before overlap. Positive flux places the positive lobe along the heading. Defaults are separation 12°, width 4°, tilt 0° from increasing longitude toward north. |
 
-Real modes omit the Condon–Shortley sign and have zero sampled mean and unit sampled RMS on this equal-area grid. For order zero only cosine contributes. Each positive order gives cosine and sine. The default lmax of 3 spans 15 modes. Keep lmax modest as the basis stores a map per mode and the constrained projection uses a QR decomposition.
+Real modes omit the Condon–Shortley sign and have zero area-weighted mean and unit area-weighted RMS on this equal-area grid. For order zero only cosine contributes. Each positive order gives cosine and sine. The default lmax of 3 spans 15 modes. Keep lmax modest as the basis stores a map per mode and the constrained projection uses a QR decomposition.
 
 ## Local measurements and a flux constraint
 
