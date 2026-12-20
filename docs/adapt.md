@@ -4,10 +4,10 @@ PFSS-Torch reads an individual Carrington realization from an [NSO ADAPT ensembl
 
 ## From an ensemble to a coronal field
 
-Install from GitHub in a fresh Python environment with Git available. The current PyPI distribution predates native ADAPT support. For reproducible work, record the Git commit because the package version alone does not distinguish this source build.
+Install the FITS extra from PyPI. Native ADAPT support starts with PFSS-Torch 1.1.0. Record the package version, input filename and realization index when reporting results.
 
 ```sh
-python -m pip install "pfss-torch[io] @ git+https://github.com/PrateekMayank/PFSS-Torch.git@main"
+python -m pip install --upgrade "pfss-torch[io]>=1.1.0"
 ```
 
 Download a [sample Carrington ensemble](https://gong.nso.edu/adapt/maps/gong/2026/adapt40311_044012_202607310200_i00005600n1.fts.gz) or supply your own file. The [example script](../examples/adapt.py) takes a FITS path and `--realization 0` for the first member.

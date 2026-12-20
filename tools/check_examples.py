@@ -14,6 +14,7 @@ import torch
 import pfss_torch as pf
 
 ROOT = Path(__file__).resolve().parents[1]
+ADAPT = "adapt40311_044012_202607310200_i00005600n1.fts.gz"
 OBS = "mrnqs250826t1321c2301_000.fits.gz"
 # An optional block must either run with solar or fail at the intended import
 # in a minimal install. Never discard arbitrary exceptions from an example.
@@ -25,6 +26,7 @@ OPTIONAL = {
     ("sensitivity.md", 2): "plot", ("sensitivity.md", 5): "plot",
     **{("topology.md", i): "trace" for i in (1, 2, 3)},
     ("topology.py", 1): "trace",
+    ("adapt.md", 1): "io", ("adapt.md", 2): "io", ("adapt.py", 1): "io",
 }
 
 
@@ -63,6 +65,20 @@ def page(path, profile, records):
     gc.collect()
 
 
+def adapt_fixture(path):
+    """Use two synthetic members, without downloading an observation."""
+    import numpy as np
+    from astropy.io import fits
+
+    lat = np.deg2rad(np.arange(-89.5, 90))[:, None]
+    lon = np.deg2rad(np.arange(0.5, 360))[None, :]
+    br = np.sin(lat) + 0.2 * np.cos(lat) * np.cos(lon)
+    meta = dict(MODEL="ADAPT", MAPPARAM="mag", LATTYPE=0, LNGTYPE=0, NREAL=2,
+                CTYPE1="Long", CTYPE2="Lat", CUNIT1="deg", CUNIT2="deg", BUNIT="GAUSS",
+                CDELT1=1., CDELT2=1., CRVAL1=180., CRVAL2=0., CRPIX1=180.5, CRPIX2=90.5)
+    fits.writeto(path, np.stack([br, -br]), fits.Header(meta))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("profile", choices=["minimal", "solar"])
@@ -90,12 +106,13 @@ def main():
                 else:
                     pf.data.example().write(OBS)
                 shutil.copyfile(OBS, "gong.fits.gz")
+                adapt_fixture(ADAPT)
             for path in [ROOT/"README.md", ROOT/"PYPI.md", *sorted((ROOT/"docs").rglob("*.md"))]:
                 # Several pages intentionally use the same output filenames.
                 work = Path(folder)/path.relative_to(ROOT).with_suffix("")
                 work.mkdir(parents=True)
                 if solar:
-                    for name in (OBS, "gong.fits.gz"):
+                    for name in (OBS, "gong.fits.gz", ADAPT):
                         shutil.copyfile(Path(folder)/name, work/name)
                 os.chdir(work)
                 page(path, args.profile, records)
@@ -104,6 +121,8 @@ def main():
                 argv = sys.argv
                 try:
                     sys.argv = [str(path)]
+                    if path.name == "adapt.py":
+                        sys.argv.extend([ADAPT, "--realization", "0"])
                     check(path.name, 1, lambda: runpy.run_path(str(path), run_name="__main__"),
                           args.profile, records)
                 finally:

@@ -25,7 +25,7 @@ Homepage = "https://www.prateekmayank.com/projects-pfss-torch.html"
 Documentation = "https://www.prateekmayank.com/pfss-torch-docs.html"
 Source = "https://github.com/PrateekMayank/PFSS-Torch"
 Issues = "https://github.com/PrateekMayank/PFSS-Torch/issues"
-Changelog = "https://github.com/PrateekMayank/PFSS-Torch/blob/v1.0.0/CHANGELOG.md"
+Changelog = "https://github.com/PrateekMayank/PFSS-Torch/blob/v1.1.0/CHANGELOG.md"
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.7"]

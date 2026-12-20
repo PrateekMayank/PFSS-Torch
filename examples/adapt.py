@@ -1,4 +1,4 @@
-"""Install the GitHub source with the [io] extra. See docs/adapt.md."""
+"""Install pfss-torch[io] 1.1.0 or newer. See docs/adapt.md."""
 
 import argparse
 import pfss_torch as pt

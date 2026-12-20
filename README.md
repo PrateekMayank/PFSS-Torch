@@ -20,10 +20,10 @@ Rotate the 3D corona and change the source-surface radius to see how coronal-hol
 
 PFSS-Torch reads Carrington ADAPT realizations on their original, uniformly spaced latitude rows. The solver accounts for the smaller cell areas near the poles, so you can use the map without remapping it. GONG synoptic maps retain their equal-area grid.
 
-For ADAPT, install the GitHub source in a fresh environment with Git installed. The current PyPI files predate this feature.
+Starting with v1.1.0, install the FITS extra directly from PyPI.
 
 ```sh
-python -m pip install "pfss-torch[io] @ git+https://github.com/PrateekMayank/PFSS-Torch.git@main"
+python -m pip install --upgrade "pfss-torch[io]>=1.1.0"
 ```
 
 Select a member with `mag = pfss.read(path, realization=0)` and pass it to `pfss.Model(mag, nr=100, rss=2.5)`. See the [ADAPT guide](docs/adapt.md) and [runnable example](examples/adapt.py).

@@ -15,6 +15,7 @@ REPO = "https://github.com/PrateekMayank/PFSS-Torch"
 TREE = f"{REPO}/blob/v{VERSION}/"
 PAGES = {
     "quickstart": ("Quick start", "README.md"),
+    "adapt": ("Native ADAPT maps", "docs/adapt.md"),
     "magnetograms": ("Magnetograms", "docs/magnetograms.md"),
     "products": ("Field products", "docs/products.md"),
     "topology": ("Field lines", "docs/topology.md"),
@@ -155,7 +156,7 @@ th{background:#edf5f6}.scroll,.equation{max-width:100%;overflow:auto}.equation{p
 <figcaption>Synthetic field · Source surface at 2.5 R☉ · Drag to rotate</figcaption></figure>
 </div></main>
 <section class="wrap" id="discover"><h2>From a magnetogram to a measurement</h2><div class="links">
-<a href="#magnetograms"><strong>Prepare a map ↗</strong><p>Read a radial CEA map, check its orientation and make a controlled change to the input field.</p></a>
+<a href="#magnetograms"><strong>Prepare a map ↗</strong><p>Read a GONG or ADAPT map, check its orientation and make a controlled change to the input field.</p></a>
 <a href="#topology"><strong>Follow field lines ↗</strong><p>Locate open and closed paths and measure the expansion of magnetic flux tubes.</p></a>
 <a href="#validation"><strong>Check the solver ↗</strong><p>Inspect the 60-map comparison with pfsspy and the tests of field gradients and fitted radii.</p></a>
 </div></section>

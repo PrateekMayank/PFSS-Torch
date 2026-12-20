@@ -1,24 +1,26 @@
-# PFSS-Torch 1.0.0
+# PFSS-Torch 1.1.0
 
-PFSS-Torch computes a potential coronal field from a radial magnetogram. A single reverse pass can measure how a scalar such as unsigned open flux responds to every photospheric pixel and the source-surface radius.
+PFSS-Torch now reads Carrington ADAPT magnetograms on their native, uniformly spaced latitude grid. Select a realization from a FITS ensemble and pass it to the same model interface you use for GONG. The solver accounts for differences in cell area when balancing the field, integrating open flux and normalizing magnetogram adjustments. GONG synoptic maps retain the equal-area default.
 
-## Getting started
+## Install or upgrade
 
 ```sh
-python -m pip install "pfss-torch[solar]"
+python -m pip install --upgrade "pfss-torch[io]==1.1.0"
 ```
 
-The [quick start](https://github.com/PrateekMayank/PFSS-Torch/blob/v1.0.0/README.md) uses a synthetic tilted dipole and runs offline. Install the base package for NumPy and PyTorch alone.
+Use the `solar` extra for plotting and field-line tracing. The base package still requires only NumPy and PyTorch.
 
-## Included in this release
+## Use a Carrington ensemble
 
-- Read radial CEA FITS maps and work with SunPy.
-- Evaluate field maps, shells and point samples. Trace open and closed paths and export a rotatable HTML view.
-- Differentiate a scalar measurement, adjust polar fields or harmonic coefficients, and calibrate a source radius.
-- Run offline tests and examples without downloading solar observations.
+```python
+import pfss_torch as pt
 
-## Validation and scope
+mag = pt.read("adapt40311_044012_202607310200_i00005600n1.fts.gz", realization=0)
+model = pt.Model(mag, nr=100, rss=2.5)
+field = model.solve()
+print(model.open_flux().item())  # Mx
+```
 
-The core reproduces the 60-map comparison with pfsspy 1.2.0. The median relative vector-field difference was 9.36 × 10⁻¹³ on CPU in double precision. [Validation details](https://github.com/PrateekMayank/PFSS-Torch/blob/v1.0.0/docs/validation.md) describe the grids and unresolved traces. Tracing and discrete classifications do not propagate gradients. The shaped-surface and white-light modules remain experimental.
+The first member is indexed by zero. The reader supports full-Sun, fixed Carrington ADAPT products. Use the [guide and sample data](https://www.prateekmayank.com/pfss-torch-docs.html#adapt) or the [command-line example](https://github.com/PrateekMayank/PFSS-Torch/blob/v1.1.0/examples/adapt.py).
 
-Please cite the software version used in your work. The repository includes a citation file, license and upstream attribution.
+[PyPI](https://pypi.org/project/pfss-torch/1.1.0/) · [Documentation](https://www.prateekmayank.com/pfss-torch-docs.html) · [Changelog](https://github.com/PrateekMayank/PFSS-Torch/blob/v1.1.0/CHANGELOG.md)

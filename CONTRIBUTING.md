@@ -12,7 +12,7 @@ From the source root with the solar and dev extras installed, run the following 
 
 ```sh
 python tools/gallery.py build/art
-python tools/build_site.py build/art build/1.0.0/index.html
+python tools/build_site.py build/art build/1.1.0/index.html
 ```
 
 Open the generated page locally and check the links, equations and interactive field lines before distributing a new version.

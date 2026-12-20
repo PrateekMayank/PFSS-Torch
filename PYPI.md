@@ -1,4 +1,4 @@
-![PFSS-Torch](https://raw.githubusercontent.com/PrateekMayank/PFSS-Torch/v1.0.0/docs/assets/wordmark.svg)
+![PFSS-Torch](https://raw.githubusercontent.com/PrateekMayank/PFSS-Torch/v1.1.0/docs/assets/wordmark.svg)
 
 **Differentiable coronal magnetic field extrapolation in PyTorch**
 
@@ -8,14 +8,14 @@ PFSS-Torch reconstructs the Sun’s coronal magnetic field from a radial magneto
 
 ---
 
-For Carrington ADAPT maps on their native latitude grid, follow the [GitHub installation and example](https://www.prateekmayank.com/pfss-torch-docs.html#adapt).
+**Native ADAPT support in 1.1.0.** Select a realization from a Carrington FITS ensemble and extrapolate directly on its uniformly spaced latitude grid. The solver accounts for the smaller cell areas near the poles. GONG synoptic maps keep their equal-area grid. See the [ADAPT guide and example](https://www.prateekmayank.com/pfss-torch-docs.html#adapt).
 
 ## Install
 
 Use Python 3.10 or newer. The solar extra includes FITS and SunPy support, plotting and field-line tracing.
 
 ```sh
-python -m pip install "pfss-torch[solar]"
+python -m pip install --upgrade "pfss-torch[solar]"
 ```
 
 For the numerical solver alone, use `python -m pip install pfss-torch`. The example below runs on a CPU with NumPy and PyTorch. It needs no downloaded magnetogram or trained weights.
@@ -103,4 +103,4 @@ python -m twine check --strict dist/*
 
 ## Citation and attribution
 
-Record the software version and input magnetogram used in your work. See [CITATION.cff](https://github.com/PrateekMayank/PFSS-Torch/blob/v1.0.0/CITATION.cff) for software credit. The discretization follows Anthony R. Yeates and the pfsspy contributors. The source includes the original license and attribution.
+Record the software version and input magnetogram used in your work. See [CITATION.cff](https://github.com/PrateekMayank/PFSS-Torch/blob/v1.1.0/CITATION.cff) for software credit. The discretization follows Anthony R. Yeates and the pfsspy contributors. The source includes the original license and attribution.

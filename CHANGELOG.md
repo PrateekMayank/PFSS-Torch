@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 1.1.0
 
 - Read individual Carrington ADAPT realizations and solve directly on their linear latitude grid. Flux integrals and magnetogram corrections account for the area of each cell. GONG synoptic maps retain the equal-area default. See the [ADAPT guide](docs/adapt.md).
 
