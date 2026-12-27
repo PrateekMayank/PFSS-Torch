@@ -70,7 +70,7 @@ def article(file):
         key, url = match.groups()
         if urlsplit(url).scheme or url.startswith("#"):
             return match[0]
-        target = (path.parent/url).resolve()
+        target = (path.parent/urlsplit(url).path).resolve()
         if not target.exists():
             raise FileNotFoundError(target)
         if key == "src":
