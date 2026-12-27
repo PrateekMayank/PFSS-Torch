@@ -5,6 +5,7 @@ from . import data
 from .io import read
 from .magnetogram import Magnetogram
 from .model import Model
+from .surfaces import solve_spheroid, solve_harmonic, SurfaceSolution, HarmonicSurface
 from .analysis import Sensitivity
 from .optimize import Perturbation, RadiusFit, FitStep
 from .solution import Solution, Shell, Samples, Volume
@@ -14,7 +15,8 @@ from .controls import MagnetogramControls, Responses, balance
 from .core import Field, PFSS
 
 _EXPERIMENTAL = ("ShapedPFSS", "ShapedTopology", "ShapedSightlines", "Ellipsoid")
-__all__ = ["Sensitivity", "Perturbation", "RadiusFit", "FitStep",
+__all__ = ["solve_spheroid", "solve_harmonic", "SurfaceSolution", "HarmonicSurface",
+           "Sensitivity", "Perturbation", "RadiusFit", "FitStep",
            "CoronalHoles", "FieldLines", "Contour",
            "Model", "Solution", "Shell", "Samples", "Volume",
            "Magnetogram", "read", "data", "PFSS", "Field", "MagnetogramControls", "Responses", "balance", *_EXPERIMENTAL]

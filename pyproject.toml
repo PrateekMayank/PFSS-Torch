@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pfss-torch"
 dynamic = ["version"]
-description = "Differentiable staggered-grid potential field source surface extrapolation in PyTorch"
+description = "Differentiable spherical and non-spherical potential field source surface extrapolation in PyTorch"
 readme = "PYPI.md"
 authors = [{name = "Prateek Mayank"}]
 license = "GPL-3.0-only"
@@ -25,7 +25,7 @@ Homepage = "https://www.prateekmayank.com/projects-pfss-torch.html"
 Documentation = "https://www.prateekmayank.com/pfss-torch-docs.html"
 Source = "https://github.com/PrateekMayank/PFSS-Torch"
 Issues = "https://github.com/PrateekMayank/PFSS-Torch/issues"
-Changelog = "https://github.com/PrateekMayank/PFSS-Torch/blob/v1.1.0/CHANGELOG.md"
+Changelog = "https://github.com/PrateekMayank/PFSS-Torch/blob/v1.2.0/CHANGELOG.md"
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.7"]

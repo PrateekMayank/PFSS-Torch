@@ -1,5 +1,7 @@
 # Tracing and magnetic connectivity
 
+See [Source surface shape](shapes.md) for the non-spherical solver, its conventions and worked examples.
+
 Use `python -m pip install 'pfss-torch[solar]'` for the full interface. The trace extra alone installs Numba and ContourPy. Base imports keep these optional. The first trace compiles the CPU kernels.
 
 ## Start with field lines

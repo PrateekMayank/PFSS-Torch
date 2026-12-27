@@ -1,6 +1,6 @@
 # Reproducing the numerical results
 
-The local 0.8.0 build supports two levels of checks. The first runs without observations. The second uses the trusted external research tree and the original 60 GONG files. Neither requires changing the research tree. The runtime never imports the reference solver.
+For the new boundary tests and CR 2301 example see [Source surface shape](shapes.md). The original spherical analysis supports two levels of checks. The first runs without observations. The second uses the trusted external research tree and the original 60 GONG files. Neither requires changing the research tree. The runtime never imports the reference solver.
 
 ## Check the installed package
 

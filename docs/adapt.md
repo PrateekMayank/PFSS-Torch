@@ -1,5 +1,7 @@
 # Native ADAPT magnetograms
 
+See [Source surface shape](shapes.md) for the non-spherical solver, its conventions and worked examples.
+
 PFSS-Torch reads an individual Carrington realization from an [NSO ADAPT ensemble](https://nso.edu/data/nisp-data/adapt-maps/). The solver keeps the original latitude rows, including the finer sampling near the poles relative to an equal-area grid with the same dimensions. GONG synoptic maps continue to use equal area by default.
 
 ## From an ensemble to a coronal field

@@ -1,5 +1,7 @@
 # From a magnetogram to a fitted model
 
+See [Source surface shape](shapes.md) for the non-spherical solver, its conventions and worked examples.
+
 Start with a GONG FITS file using the solar extra, or use the synthetic example below. The sensitivity tells you how a small change to one input affects a scalar measurement while the other inputs stay fixed.
 
 ```python

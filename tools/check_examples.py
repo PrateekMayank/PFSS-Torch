@@ -26,6 +26,7 @@ OPTIONAL = {
     ("sensitivity.md", 2): "plot", ("sensitivity.md", 5): "plot",
     **{("topology.md", i): "trace" for i in (1, 2, 3)},
     ("topology.py", 1): "trace",
+    ("shape_tracing.py", 1): "trace",
     ("adapt.md", 1): "io", ("adapt.md", 2): "io", ("adapt.py", 1): "io",
 }
 

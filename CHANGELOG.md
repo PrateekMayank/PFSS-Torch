@@ -1,5 +1,11 @@
 # Changes
 
+## 1.2.0
+
+- Added [spheroidal and harmonic boundaries](docs/shapes.md), local normal field, flux per steradian and spherical controls matched by mean radius.
+- Added shape derivatives through PyTorch, forward field-line tracing and photospheric open masks on both latitude grids.
+- Added three offline examples and an optional GONG comparison. Existing spherical and experimental imports remain available.
+
 ## 1.1.0
 
 - Read individual Carrington ADAPT realizations and solve directly on their linear latitude grid. Flux integrals and magnetogram corrections account for the area of each cell. GONG synoptic maps retain the equal-area default. See the [ADAPT guide](docs/adapt.md).

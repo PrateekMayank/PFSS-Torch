@@ -1,5 +1,7 @@
 # Coronal field products
 
+See [Source surface shape](shapes.md) for the non-spherical solver, its conventions and worked examples.
+
 Install with `python -m pip install 'pfss-torch[solar]'` for FITS, SunPy and Matplotlib. The base installation covers the synthetic map and every numerical calculation on this page. Use `pfss-torch[plot]` for Matplotlib alone.
 
 ## Solve once and choose the output

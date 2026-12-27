@@ -1,4 +1,4 @@
-![PFSS-Torch](https://raw.githubusercontent.com/PrateekMayank/PFSS-Torch/v1.1.0/docs/assets/wordmark.svg)
+![PFSS-Torch](https://raw.githubusercontent.com/PrateekMayank/PFSS-Torch/v1.2.0/docs/assets/wordmark.svg)
 
 **Differentiable coronal magnetic field extrapolation in PyTorch**
 
@@ -8,7 +8,9 @@ PFSS-Torch reconstructs the Sun’s coronal magnetic field from a radial magneto
 
 ---
 
-**Native ADAPT support in 1.1.0.** Select a realization from a Carrington FITS ensemble and extrapolate directly on its uniformly spaced latitude grid. The solver accounts for the smaller cell areas near the poles. GONG synoptic maps keep their equal-area grid. See the [ADAPT guide and example](https://www.prateekmayank.com/pfss-torch-docs.html#adapt).
+**New in 1.2.0** · Compare oblate and prolate source surfaces at fixed photospheric field. Use real harmonics through degree four to vary the radius with latitude and longitude. Differentiate flux in PyTorch and trace field lines to the local boundary. [Shape guide](https://www.prateekmayank.com/pfss-torch-docs.html#shapes) · [Runnable example](https://github.com/PrateekMayank/PFSS-Torch/blob/v1.2.0/examples/surfaces.py)
+
+**Native ADAPT support since 1.1.0.** Select a realization from a Carrington FITS ensemble and extrapolate directly on its uniformly spaced latitude grid. The solver accounts for the smaller cell areas near the poles. GONG synoptic maps keep their equal-area grid. See the [ADAPT guide and example](https://www.prateekmayank.com/pfss-torch-docs.html#adapt).
 
 ## Install
 
@@ -87,7 +89,7 @@ The [orientation tutorial](https://www.prateekmayank.com/pfss-torch-docs.html#or
 
 ## Validation and scope
 
-The spherical solver follows the staggered-grid formulation used by pfsspy. In a CPU float64 comparison across 60 GONG maps, the median relative grid vector-field difference was 9.36 × 10⁻¹³. This measures numerical agreement between implementations. PFSS assumes a current-free corona and a radial outer boundary.
+The spherical solver follows the staggered-grid formulation used by pfsspy. In a CPU float64 comparison across 60 GONG maps, the median relative grid vector-field difference was 9.36 × 10⁻¹³. This measures numerical agreement between implementations. For a shaped boundary the field is normal to the local surface. Check convergence for your chosen shape.
 
 Use connected PyTorch tensors for gradient-based fitting. Field-line classifications and coronal-hole masks are discrete diagnostics. See the [numerical checks](https://www.prateekmayank.com/pfss-torch-docs.html#validation) and [Python API](https://www.prateekmayank.com/pfss-torch-docs.html#python).
 
@@ -103,4 +105,4 @@ python -m twine check --strict dist/*
 
 ## Citation and attribution
 
-Record the software version and input magnetogram used in your work. See [CITATION.cff](https://github.com/PrateekMayank/PFSS-Torch/blob/v1.1.0/CITATION.cff) for software credit. The discretization follows Anthony R. Yeates and the pfsspy contributors. The source includes the original license and attribution.
+Record the software version and input magnetogram used in your work. See [CITATION.cff](https://github.com/PrateekMayank/PFSS-Torch/blob/v1.2.0/CITATION.cff) for software credit. The discretization follows Anthony R. Yeates and the pfsspy contributors. The source includes the original license and attribution.

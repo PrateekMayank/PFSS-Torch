@@ -1,7 +1,8 @@
-"""Differentiable equipotential ellipsoidal outer boundary in the native PFSS basis.
+"""Differentiable equipotential non-spherical outer boundary in the native PFSS basis.
 
 The ordinary spherical solution supplies all angular modes. A band-limited
-homogeneous Laplace correction cancels the potential on a quadric by collocation.
+homogeneous Laplace correction cancels the potential on a radial graph by collocation.
+See docs/shapes.md for conventions, resolution and validation.
 """
 import math
 import torch
@@ -30,11 +31,12 @@ def directions(ny,nx,like,edges=False,latitude_grid="equal_area"):
 
 class Ellipsoid:
     """x^T A x + 2 c d^T x = c^2. Positive definite A and origin inside."""
-    def __init__(self,mean,controls,unit,area=None):
+    def __init__(self,mean,controls,unit,area=None,*,distortion=.10):
         if controls.shape!=(8,): raise ValueError("Eight shape controls required")
         if not 1.5<=mean<=3.5: raise ValueError("Mean radius outside [1.5,3.5]")
         # Orthonormal trace-free tensor basis. Norm limiter guarantees pointwise bounds.
-        eps=.10*torch.tanh((mean-1.5)/(.24*mean))*torch.tanh((3.5-mean)/(.24*mean))
+        if not 0 <= distortion <= .6: raise ValueError("Expected distortion in [0, 0.6]")
+        eps=distortion*torch.tanh((mean-1.5)/(.24*mean))*torch.tanh((3.5-mean)/(.24*mean))
         v=eps*controls/(1+controls.square().sum()).sqrt()
         self.d=v[:3]/math.sqrt(2)
         a,b,h,j,k=v[3:].unbind()
@@ -49,6 +51,8 @@ class Ellipsoid:
         return 1/(((u@self.A*u).sum(-1)+z.square()).sqrt()+z)
     def radius(self,u):
         return self.c*self._ratio(u)
+    def outward(self,u):
+        return self.radius(u)[...,None]*(u@self.A)+self.c*self.d
     def roots(self,foot,look):
         a=(look@self.A*look).sum(-1)
         b=(foot@self.A*look).sum(-1)+self.c*(look@self.d)
@@ -85,9 +89,10 @@ class Extension(PFSS):
 
 class ShapedPFSS(nn.Module):
     """Single-map solve, length units of R_sun. Radius array has shape (nr+1,ny+1,nx+1)."""
-    def __init__(self,nlon=360,nlat=180,nr=48,*,degree=16,latitude_grid="equal_area",dtype=torch.float64,device='cpu'):
+    def __init__(self,nlon=360,nlat=180,nr=48,*,degree=16,surface_factory=Ellipsoid,latitude_grid="equal_area",dtype=torch.float64,device='cpu'):
         super().__init__()
         self.latitude_grid=latitude_grid
+        self.surface_factory=surface_factory
         self.base=PFSS(nlon,nlat,nr,latitude_grid=latitude_grid,dtype=dtype,device=device)
         self.ext=Extension(nlon,nlat,2*nr+6,latitude_grid=latitude_grid,dtype=dtype,device=device)
         self.nr=nr
@@ -151,15 +156,21 @@ class ShapedPFSS(nn.Module):
         u=self.edges
         s=u[...,2]
         phi=torch.linspace(0,2*math.pi,u.shape[1],dtype=u.dtype,device=u.device)
-        n=surf.radius(u)[...,None]*(u@surf.A)+surf.c*surf.d
+        n=surf.outward(u)
         nr=(n*u).sum(-1)
         nt=(n[...,0]*phi.cos()+n[...,1]*phi.sin())*s-n[...,2]*(1-s*s).clamp_min(0).sqrt()
         np_=n[...,1]*phi.cos()-n[...,0]*phi.sin()
         return torch.stack((torch.ones_like(nr),nt/nr,np_/nr),-1)
 
     def forward(self,magnetogram,rin,mean,controls,*,project=True):
-        surf=Ellipsoid(mean,controls,self.cells,self.base.cell_area if self.latitude_grid=="linear" else None)
+        surf=self.surface_factory(mean,controls,self.cells,self.base.cell_area if self.latitude_grid=="linear" else None)
         _,_,h,state=self.base._prepare(magnetogram,mean/rin)
+        for directions_ in (self.cells, self.edges):
+            radii=surf.radius(directions_)
+            if not (torch.isfinite(radii) & (radii > rin)).all():
+                raise ValueError("Surface must enclose the inner boundary")
+        if magnetogram.ndim != 2:
+            raise ValueError("ShapedPFSS takes one two-dimensional map")
         delta=self.correction(state,h,surf)
         args=(*state,self.nr-1,delta)
         nr=self.nr

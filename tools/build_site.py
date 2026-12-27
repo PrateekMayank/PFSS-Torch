@@ -17,6 +17,7 @@ PAGES = {
     "quickstart": ("Quick start", "README.md"),
     "adapt": ("Native ADAPT maps", "docs/adapt.md"),
     "magnetograms": ("Magnetograms", "docs/magnetograms.md"),
+    "shapes": ("Source surface shape", "docs/shapes.md"),
     "products": ("Field products", "docs/products.md"),
     "topology": ("Field lines", "docs/topology.md"),
     "sensitivity": ("Sensitivity & fitting", "docs/sensitivity.md"),

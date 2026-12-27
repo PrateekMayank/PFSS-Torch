@@ -10,7 +10,7 @@ Use the current interpreter to install this checkout, then run `python -m unitte
 
 ## Compatibility
 
-The primary imports are PFSS, Field, MagnetogramControls, Responses and balance. The legacy solver and controls paths remain available. The shaped-surface exports and their dependencies are experimental. Original import paths remain valid in this build. Importing the spherical solver alone does not load this family.
+The primary imports are PFSS, Field, MagnetogramControls, Responses and balance. The legacy solver and controls paths remain available. The public shape interface consists of solve_spheroid, solve_harmonic and SurfaceSolution. Low-level research modules remain experimental. Original import paths remain valid in this build. Importing the spherical solver alone does not load this family.
 
 Study-specific coherent, separated and ridge_loss modules belong to the research workspace. They remain there with their tests. The standard package never imports those studies.
 

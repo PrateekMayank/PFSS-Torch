@@ -1,5 +1,7 @@
 # Differentiable magnetogram controls
 
+See [Source surface shape](shapes.md) for the non-spherical solver, its conventions and worked examples.
+
 ## Quick start
 
 Use a synthetic tilted dipole or a full-Sun equal-area or linear latitude map in gauss. Rows increase from south to north and columns cover one period in increasing longitude.

@@ -1,14 +1,14 @@
 name: Publish PFSS-Torch
 on:
   push:
-    tags: ['v1.1.0']
+    tags: ['v1.2.0']
 
 permissions: {}
 concurrency: pfss-torch-publish
 
 jobs:
   build:
-    if: github.repository == 'PrateekMayank/PFSS-Torch' && github.actor == 'PrateekMayank' && github.ref == 'refs/tags/v1.1.0'
+    if: github.repository == 'PrateekMayank/PFSS-Torch' && github.actor == 'PrateekMayank' && github.ref == 'refs/tags/v1.2.0'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -25,7 +25,7 @@ jobs:
           python -m build
           python -m twine check --strict dist/*
           test "$(ls -A dist | wc -l)" -eq 2
-          sha256sum dist/pfss_torch-1.1.0-py3-none-any.whl dist/pfss_torch-1.1.0.tar.gz > SHA256SUMS
+          sha256sum dist/pfss_torch-1.2.0-py3-none-any.whl dist/pfss_torch-1.2.0.tar.gz > SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-files
@@ -49,17 +49,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum -c SHA256SUMS
-          gh release create v1.1.0 --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "PFSS-Torch v1.1.0 — Native ADAPT support" \
+          gh release create v1.2.0 --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "PFSS-Torch v1.2.0 — Non-spherical source surfaces" \
             --notes-file RELEASE.md dist/* SHA256SUMS
 
   publish:
     needs: github-release
-    if: github.repository == 'PrateekMayank/PFSS-Torch' && github.actor == 'PrateekMayank' && github.ref == 'refs/tags/v1.1.0'
+    if: github.repository == 'PrateekMayank/PFSS-Torch' && github.actor == 'PrateekMayank' && github.ref == 'refs/tags/v1.2.0'
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/project/pfss-torch/1.1.0/
+      url: https://pypi.org/project/pfss-torch/1.2.0/
     permissions:
       id-token: write
     steps:

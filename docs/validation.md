@@ -1,5 +1,7 @@
 # Numerical validation
 
+See [Source surface shape](shapes.md) for the non-spherical solver, its conventions and worked examples.
+
 The 1.0.0 numerical implementation is unchanged from the 0.8.0 validation run. The reference archive contains 60 GONG synoptic magnetograms from five intervals spanning CR 2080 to 2314. Each map has 360 longitudes, 180 equal-area latitude rows and 100 radial cells in the reference solve. All 60 input checksums were verified before comparison.
 
 ## Field agreement

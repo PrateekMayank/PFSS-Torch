@@ -2,11 +2,15 @@
 
 # PFSS-Torch
 
-Extrapolate the Sun’s coronal magnetic field from a full-Sun radial magnetogram. Follow field lines, measure the magnetic flux reaching the heliosphere, and use PyTorch gradients to see how the result depends on the photosphere and the source-surface radius.
+Extrapolate the Sun’s coronal magnetic field from a full-Sun radial magnetogram. Follow field lines, measure the magnetic flux reaching the heliosphere, and use PyTorch gradients to see how the result depends on the photosphere, source surface radius and shape.
 
 [Documentation](https://www.prateekmayank.com/pfss-torch-docs.html) · [Project website](https://www.prateekmayank.com/projects-pfss-torch.html) · [PyPI](https://pypi.org/project/pfss-torch/)
 
-[Field maps](docs/products.md) · [Field lines](docs/topology.md) · [Sensitivity and fitting](docs/sensitivity.md) · [Numerical validation](docs/validation.md) · [Cite the software](CITATION.cff)
+[Source surface shape](docs/shapes.md) · [Field maps](docs/products.md) · [Field lines](docs/topology.md) · [Sensitivity and fitting](docs/sensitivity.md) · [Numerical validation](docs/validation.md) · [Cite the software](CITATION.cff)
+
+## Non-spherical source surfaces
+
+Use `pf.solve_spheroid(mag, equatorial=3., polar=2.)` for a boundary closer to the poles. Reverse the axes for a prolate surface. Use `pf.solve_harmonic` for longitude-dependent shapes. Both return flux maps, a three-dimensional field and a spherical control at the same mean radius. Compare [matched solutions](examples/surfaces.py), [differentiate the boundary](examples/shape_gradients.py) or [trace shaped fields](examples/shape_tracing.py).
 
 ## Interactive PFSS-Torch Explorer
 
@@ -146,7 +150,7 @@ The [orientation tutorial](https://www.prateekmayank.com/pfss-torch-docs.html#or
 
 ## Scientific scope
 
-The model assumes a current-free corona with a radial outer boundary. Only the spherical field calculation and connected tensor observables support autograd. Treat connectivity, masks and the outputs of the fitting helpers as diagnostics. A flux constraint holds to first order in a constrained step. Check the measured change before interpreting a finite perturbation. The shaped-surface and white-light research modules are experimental.
+The corona is current-free. The field is normal to the outer boundary, hence radial on a sphere. Spherical and shaped field calculations support autograd. Treat connectivity, masks and the outputs of the fitting helpers as diagnostics. A flux constraint holds to first order in a constrained step. Check the measured change before interpreting a finite perturbation. The low-level experimental modules and white-light calculations remain research interfaces.
 
 ## Citation and license
 
